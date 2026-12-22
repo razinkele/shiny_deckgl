@@ -459,7 +459,8 @@ def layer_legend_widget(
     """
     opts: dict = {
         "@@widgetClass": "_DeckLayerLegendWidget",
-        "id": "deck-layer-legend",
+        # No "id": the client defaults to "deck-layer-legend" and numbers further
+        # legends, since deck.gl mounts only one widget per id.
         "placement": placement,
         "entries": list(entries) if entries else [],
         "showCheckbox": show_checkbox,

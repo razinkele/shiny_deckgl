@@ -55,3 +55,10 @@ def test_ticking_again_shows_the_layer(m):
     m.click_legend("buoys")
     m.expect_layer_visible("buoys", True)
     m.page.wait_for_function("() => document.getElementById('last').innerText === 'buoys:True'", timeout=5000)
+
+
+def test_two_legends_without_ids_are_both_mounted(m):
+    titles = m.page.evaluate(
+        "() => [...document.querySelectorAll('#lmap .deck-legend-header')].map(e => e.innerText.trim())")
+    assert len(titles) == 2, titles
+    assert any("Manual" in t for t in titles) and any("Active Layers" in t for t in titles), titles

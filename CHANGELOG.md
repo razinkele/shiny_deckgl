@@ -5,6 +5,16 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and version numbers use [Semantic Versioning](https://semver.org/).
 
 ---
+## [1.17.1] — 2026-12-22
+
+### Fixed
+
+- **Two `layer_legend_widget()`s without ids both appear.** 1.17.0 numbers widgets that
+  have no id, but this helper always sent `id="deck-layer-legend"` itself, so deck.gl
+  still dropped the second legend. It now leaves the id to the client; a single legend
+  keeps `deck-layer-legend`.
+
+---
 ## [1.17.0] — 2026-12-22
 
 ### Changed

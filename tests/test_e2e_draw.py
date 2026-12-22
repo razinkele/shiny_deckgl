@@ -75,6 +75,9 @@ def test_the_draw_buttons_can_be_clicked():
 
             # ...and a polygon can then be drawn: three corners, the last
             # one double-clicked.
+            # Clicks made while the map is still loading are lost, so wait for it.
+            pg.wait_for_function(
+                "() => window.__deckgl_instances.dmap.map.loaded()", timeout=30000)
             box = pg.locator("#dmap").bounding_box()
             corners = [(0.4, 0.4), (0.6, 0.4), (0.5, 0.7)]
             points = [(box["x"] + fx * box["width"], box["y"] + fy * box["height"])

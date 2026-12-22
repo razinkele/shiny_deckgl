@@ -1,6 +1,6 @@
 # shiny\_deckgl API Reference
 
-> **Current stack** — A Shiny for Python bridge to deck.gl (v9.4.1) and MapLibre GL JS (v6.19.0, served pages and standalone exports alike).
+> **Current stack** — A Shiny for Python bridge to deck.gl (v9.4.3) and MapLibre GL JS (v6.23.1, served pages and standalone exports alike).
 
 ```python
 import shiny_deckgl as sdgl
@@ -191,7 +191,7 @@ import shiny_deckgl as sdgl
 shiny_deckgl.head_includes() -> HTMLDependency
 ```
 
-Returns an `HTMLDependency` that injects deck.gl v9.4.1, MapLibre GL JS v6.19.0 (loaded as an ES module), MapboxDraw v1.5.2, and local shiny\_deckgl assets into the page `<head>`. `@luma.gl/effects` 9.4.2 shader modules are not injected; the client imports the one a `post_process_effect()` needs on first use.
+Returns an `HTMLDependency` that injects deck.gl v9.4.3, MapLibre GL JS v6.23.1 (loaded as an ES module), MapboxDraw v1.5.2, and local shiny\_deckgl assets into the page `<head>`. `@luma.gl/effects` 9.4.2 shader modules are not injected; the client imports the one a `post_process_effect()` needs on first use.
 
 Place as a **direct child** of any `ui.page_*()` layout:
 
@@ -1232,7 +1232,7 @@ legend_control(
 ) -> dict
 ```
 
-Create a legend control for **native MapLibre style layers** (powered by `@watergis/maplibre-gl-legend` 4.1.0, which the client imports the first time a map asks for a legend). Displays a collapsible legend panel generated from the MapLibre style. Layer visibility can be toggled with checkboxes.
+Create a legend control for **native MapLibre style layers** (powered by `@watergis/maplibre-gl-legend` 4.2.1, which the client imports the first time a map asks for a legend). Displays a collapsible legend panel generated from the MapLibre style. Layer visibility can be toggled with checkboxes.
 
 > **Note:** This control only sees native MapLibre layers added via `add_maplibre_layer()`. For deck.gl overlay layers, use the deck.gl widget [`layer_legend_widget()`](#layer_legend_widget) instead.
 
@@ -2827,8 +2827,13 @@ def _on_widget():
         ...
 ```
 
+Give a widget an `id` if you read its events. Without one it gets its deck.gl class default
+(`toggle`, `icon`, `popup`, ...), and further widgets of the same class `icon-2`, `icon-3`, ... Those numbers follow
+the order of the list, so they shift when a widget is added or removed.
+
 `value` is the callback's argument: a number/bool/string, an object for `geocode`,
-`zoom` and `reset`, or `None` for an icon `click`.
+`zoom` and `reset`. For an icon `click` it is the browser's click event, which carries
+nothing useful: react to the event itself.
 
 ### RPC: ask the browser (v1.13.0)
 

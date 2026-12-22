@@ -17,6 +17,10 @@ def server(input, output, session):
             scatterplot_layer("buoys", [[21.3, 55.9]], getPosition="@@d", getRadius=20000,
                               getFillColor=[0, 0, 255]),
         ], widgets=[layer_legend_widget(
+            # A second legend, also without an id: deck.gl mounts one widget per id.
+            [{"layer_id": "ports", "label": "Manual entry", "color": [255, 0, 0]}],
+            placement="bottom-left", title="Manual", show_checkbox=False,
+        ), layer_legend_widget(
             placement="bottom-right", title="Active Layers",
             show_checkbox=True, auto_introspect=True,
         )])

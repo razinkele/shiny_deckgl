@@ -136,6 +136,7 @@ def _prelude() -> str:
         extract_var("LEGEND_DEFAULTS"),
         "var _DeckLayerLegendWidgetClass = null;",
         extract_function("createDeckLayerLegendWidget"),
+        extract_function("assignWidgetIds"),
         extract_function("buildWidgets"),
     ])
 

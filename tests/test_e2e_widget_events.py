@@ -43,3 +43,10 @@ def test_timeline_play_reaches_the_server(m):
     # either proves the path, under the spec's id (not deck.gl's 'timeline').
     m.page.click("#wmap .deck-widget-timeline-play")
     m.page.wait_for_function("() => /^tl:(playingChange|timeChange):/.test(document.getElementById('last').innerText)", timeout=5000)
+
+
+def test_two_icon_widgets_without_ids_are_both_mounted_and_told_apart(m):
+    for css, wid in ((".icon-a", "icon"), (".icon-b", "icon-2")):
+        m.page.click(f"#wmap {css} button")
+        m.page.wait_for_function(
+            "(want) => document.getElementById('last').innerText.startsWith(want)", arg=f"{wid}:click:", timeout=5000)

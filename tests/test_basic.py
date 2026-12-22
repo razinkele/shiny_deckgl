@@ -211,7 +211,7 @@ def test_app_returns_shiny_app():
 def test_head_includes_contains_cdn_urls():
     html = str(head_includes())
     from shiny_deckgl._cdn import MAPLIBRE_VERSION
-    assert "deck.gl@9.4.1" in html
+    assert "deck.gl@9.4.3" in html
     assert f"maplibre-gl@{MAPLIBRE_VERSION}" in html
 
 
@@ -621,8 +621,8 @@ class TestToHtml:
         html = w.to_html(layers)
         assert "<!DOCTYPE html>" in html
         assert 'id="export_test"' in html
-        assert "deck.gl@9.4.1" in html
-        assert "maplibre-gl@6.19.0" in html  # exports load MapLibre 6 like served pages
+        assert "deck.gl@9.4.3" in html
+        assert "maplibre-gl@6.23.1" in html  # exports load MapLibre 6 like served pages
 
     def test_contains_layer_data(self):
         w = MapWidget("t")
@@ -1041,7 +1041,7 @@ class TestMapLibreVersion:
         html = w.to_html([])
         # MapLibre >= 6.17 runs from a file:// page, so exports no longer need
         # a separate v5 build. See tests/test_maplibre_v6.py.
-        assert "maplibre-gl@6.19.0/dist/maplibre-gl.mjs" in html
+        assert "maplibre-gl@6.23.1/dist/maplibre-gl.mjs" in html
         assert "maplibre-gl@5" not in html and "maplibre-gl@3.6" not in html
 
 

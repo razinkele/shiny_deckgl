@@ -1,7 +1,7 @@
 name: deck.gl next (opt-in)
 
 # Informational: runs the browser tests that exercise deck.gl against the next
-# major (npm dist-tag `beta`, 10.0.0-alpha.1 at the time of writing) to see
+# major (npm dist-tag `beta`, 10.0.0-rc.2 at the time of writing) to see
 # early what it breaks. deck.gl 10 renames coordinate systems to CRS strings,
 # changes A5 cell indexes and GlobeView defaults, so failures are expected.
 # Not run on pushes or PRs; never blocks main.

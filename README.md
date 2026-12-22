@@ -2,8 +2,8 @@
 
 ## Shiny for Python → deck.gl bridge (Java-free)
 
-A lightweight library for integrating [deck.gl](https://deck.gl/) (v9.4.1) and
-[MapLibre GL JS](https://maplibre.org/) (v6.19.0) into
+A lightweight library for integrating [deck.gl](https://deck.gl/) (v9.4.3) and
+[MapLibre GL JS](https://maplibre.org/) (v6.23.1) into
 [Shiny for Python](https://shiny.posit.co/py/) applications.
 Built for marine science and GIS visualisation — WMS layers, EMODnet,
 HELCOM, food web modelling — the package handles CDN asset injection, layer
@@ -36,7 +36,7 @@ browser, all without Java dependencies.
 | **HTML export** | `widget.to_html(layers, path="map.html")` — standalone HTML file viewable in any browser. |
 | **JSON spec** | `to_json()` / `from_json()` for serialising and restoring map configurations. |
 | **`@@` accessor convention** | Python strings like `"@@d"` or `"@@d.position"` are resolved to JS arrow functions on the client. |
-| **CDN-pinned assets** | deck.gl 9.4.1, MapLibre GL 6.19.0 (served pages and standalone `to_html()` exports alike) — deterministic builds. |
+| **CDN-pinned assets** | deck.gl 9.4.3, MapLibre GL 6.23.1 (served pages and standalone `to_html()` exports alike) — deterministic builds. |
 | **Conda recipe** | Bundled `conda.recipe/meta.yaml` for micromamba / conda-build. |
 
 ### Phase 1 — Controls & Navigation (v0.2)
@@ -393,9 +393,9 @@ Found by driving every tab and control of the demo in a browser (`tools/demo_swe
 
 ## Environment & Prerequisites
 
-### MapLibre version: 6.19.0 (served pages and exports)
+### MapLibre version: 6.23.1 (served pages and exports)
 
-Shiny apps and standalone `to_html()` exports both load **MapLibre GL JS 6.19.0**.
+Shiny apps and standalone `to_html()` exports both load **MapLibre GL JS 6.23.1**.
 v6 is ESM-only — it ships no UMD/IIFE build — so it is loaded with a dynamic
 `import()` rather than a `<script src>` tag. The module URL is published in an
 inert `<script type="application/json" id="shiny-deckgl-cdn">` block, which a
@@ -414,6 +414,10 @@ guards it. The pin is `shiny_deckgl._cdn.MAPLIBRE_VERSION`.
   uvicorn's default websocket backend fails on concurrent sends and Shiny closes the
   connection right after the page loads; Shiny itself only asks for `uvicorn>=0.23`, so
   an environment upgraded in place may still hold an old one.
+- **Behind a reverse proxy, Shiny ≥ 1.10** refuses (HTTP 403) a WebSocket whose `Origin`
+  does not match the host the request was sent to, so an app whose proxy rewrites `Host`
+  loads and then disconnects at once. Forward the original host (`Host` or
+  `X-Forwarded-Host`), or list the public origin in `SHINY_WEBSOCKET_ALLOWED_ORIGINS`.
 - Any standard Python environment works (venv, conda, micromamba, system).
 
 ## Installation

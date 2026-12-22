@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _e2e_app import browser_page, running_app  # noqa: E402
 
 PORT = 18784
+SECOND_PORT = 18789  # not PORT + 1: that is test_e2e_splitter's port
 
 
 def test_draw_line_layers_are_added_without_style_errors():
@@ -46,8 +47,8 @@ def test_the_draw_buttons_can_be_clicked():
     Mapbox's names the draw buttons were bare and every click on them fell
     through to the map.
     """
-    with running_app("draw_app", PORT + 1):
-        with browser_page(f"http://127.0.0.1:{PORT + 1}/", "#dmap") as pg:
+    with running_app("draw_app", SECOND_PORT):
+        with browser_page(f"http://127.0.0.1:{SECOND_PORT}/", "#dmap") as pg:
             pg.wait_for_selector("#dmap .mapbox-gl-draw_polygon", timeout=30000)
             pg.wait_for_timeout(500)
             state = pg.evaluate(

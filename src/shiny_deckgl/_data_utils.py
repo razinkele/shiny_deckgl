@@ -28,8 +28,10 @@ def json_safe(obj: Any) -> Any:
       ``None``; ``Decimal`` becomes ``float``; pandas ``Series``/``Index``
       become lists.
 
-    Shiny serialises custom messages with ``json.dumps``, so any of these
-    left in a payload raises ``TypeError`` and closes the session.
+    Before Shiny 1.10 custom messages went through ``json.dumps``, so any of
+    these left in a payload raised ``TypeError`` and closed the session. Shiny
+    1.10 encodes most of them itself, but the HTML export, the HTTP transport
+    and older Shiny still need this.
     """
     # Most frequent types first: this walks every element of large payloads.
     if isinstance(obj, float):

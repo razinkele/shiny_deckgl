@@ -42,6 +42,7 @@ def _prelude():
         extract_var("WIDGET_EVENTS"),
         extract_function("resolveWidgetClass"),
         extract_function("attachWidgetEvents"),
+        extract_function("assignWidgetIds"),
         extract_function("buildWidgets"),
     ])
 
@@ -123,3 +124,38 @@ class TestWidgetEvents:
             return Object.keys(w.props).filter(function (k) { return k.indexOf('on') === 0; });
         """)
         assert got == []
+
+
+@requires_node
+class TestWidgetIds:
+    """deck.gl >= 9.4.2 drops all but the first widget of each id."""
+
+    @staticmethod
+    def _ids(specs: str):
+        return _js("return buildWidgets([" + specs + "], 'm').map(function (w) { return w.id; });")
+
+    def test_widgets_of_one_class_without_ids_get_distinct_ids(self):
+        icon = "{ '@@widgetClass': 'IconWidget' }"
+        assert self._ids(", ".join([icon] * 3)) == ["icon", "icon-2", "icon-3"]
+
+    def test_generated_ids_avoid_ids_the_app_set(self):
+        # Whatever the order: the app's own ids are reserved first.
+        assert self._ids(
+            "{ '@@widgetClass': 'IconWidget' }, { '@@widgetClass': 'IconWidget' },"
+            " { '@@widgetClass': 'ZoomWidget', id: 'icon' }, { '@@widgetClass': 'ZoomWidget', id: 'icon-2' }"
+        ) == ["icon-3", "icon-4", "icon", "icon-2"]
+
+    def test_single_widgets_keep_the_default_id(self):
+        assert self._ids("{ '@@widgetClass': 'IconWidget' }, { '@@widgetClass': 'ZoomWidget' }") == ["icon", "zoom"]
+
+    def test_two_layer_legends_without_ids(self):
+        leg = "{ '@@widgetClass': '_DeckLayerLegendWidget' }"
+        assert self._ids(leg + ", " + leg) == ["deck-layer-legend", "deck-layer-legend-2"]
+
+    def test_the_callers_specs_are_not_modified(self):
+        got = _js("""
+            var specs = [{ '@@widgetClass': 'IconWidget' }, { '@@widgetClass': 'IconWidget' }];
+            buildWidgets(specs, 'm');
+            return specs;
+        """)
+        assert got == [{"@@widgetClass": "IconWidget"}] * 2

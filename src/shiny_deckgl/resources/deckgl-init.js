@@ -2004,6 +2004,29 @@
     return widget;
   }
 
+  // deck.gl >= 9.4.2 mounts one widget per id and silently drops the rest, and
+  // widgets of one class share their class's default id: without this, the
+  // second of two icon_widget()s given no id would never appear. The first
+  // keeps the default id; later ones get '<default>-2', '-3', ... An id the app
+  // set itself is never changed, nor handed to another widget.
+  function assignWidgetIds(widgetSpecs) {
+    var used = {};
+    widgetSpecs.forEach(function (s) { if (s && s.id != null) used['$' + s.id] = true; });
+    return widgetSpecs.map(function (spec) {
+      if (!spec || spec.id != null || !spec['@@widgetClass']) return spec;
+      var className = spec['@@widgetClass'];
+      var Cls = className === '_DeckLayerLegendWidget' ? null
+        : resolveWidgetClass(typeof deck !== 'undefined' ? deck : null, className);
+      var base = className === '_DeckLayerLegendWidget' ? 'deck-layer-legend'
+        : (Cls && Cls.defaultProps && Cls.defaultProps.id);
+      if (!base) return spec;
+      var id = base;
+      for (var n = 2; used['$' + id]; n++) id = base + '-' + n;
+      used['$' + id] = true;
+      return id === base ? spec : Object.assign({}, spec, { id: id });
+    });
+  }
+
   function buildWidgets(widgetSpecs, targetId) {
     if (!widgetSpecs) return undefined;
     // An explicit empty list must reach overlay.setProps so deck.gl removes
@@ -2011,7 +2034,7 @@
     if (!widgetSpecs.length) return [];
     // Resolve the map container element so FullscreenWidget can target it
     const containerEl = targetId ? document.getElementById(targetId) : null;
-    return widgetSpecs.map(spec => {
+    return assignWidgetIds(widgetSpecs).map(spec => {
       const className = spec['@@widgetClass'];
       if (!className) return null;
       const props = Object.assign({}, spec);

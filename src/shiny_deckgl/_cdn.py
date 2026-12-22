@@ -1,23 +1,25 @@
 """CDN URL constants — single source of truth for all external assets."""
 
-DECKGL_VERSION = "9.4.1"
+DECKGL_VERSION = "9.4.3"
 # Served pages and standalone to_html() exports both use this. Exports used to
 # stay on MapLibre 5: before 6.17, MapLibre 6 started its tile worker as a
 # module worker from a blob URL, which dies on a file:// page (opaque origin),
 # so the basemap of an export opened from disk silently never loaded. 6.17
 # starts a classic worker instead (maplibre-gl-js#8912); verified loading tiles
 # from file:// in Chromium and Firefox, and tests/test_maplibre_v6.py guards it.
-MAPLIBRE_VERSION = "6.19.0"
+MAPLIBRE_VERSION = "6.23.1"
 MAPBOX_DRAW_VERSION = "1.5.2"
 # ESM-only since 3.0 (needs MapLibre >= 6.4.1) and about 3x the size of 2.x, so
 # deckgl-init.js imports it the first time a map asks for a legend control.
-MAPLIBRE_LEGEND_VERSION = "4.1.0"
+MAPLIBRE_LEGEND_VERSION = "4.2.1"
 MAPLIBRE_OPACITY_VERSION = "1.8.0"
 H3_JS_VERSION = "4.5.0"
 # PostProcessEffect shader modules. deck.gl's bundle has none, and neither
 # whole-package build works beside it (the UMD dist.min.js ships luma.gl core
 # instead of the effects; the ESM entry pulls in a second @luma.gl/core, which
 # throws). The client import()s single self-contained module files from here.
+# Keep it on the luma.gl version the deck.gl bundle embeds (9.4.2 in deck.gl
+# 9.4.3), not on npm's `latest`, which is already the next major.
 LUMA_EFFECTS_VERSION = "9.4.2"
 
 DECKGL_JS = f"https://cdn.jsdelivr.net/npm/deck.gl@{DECKGL_VERSION}/dist.min.js"

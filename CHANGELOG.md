@@ -5,6 +5,42 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and version numbers use [Semantic Versioning](https://semver.org/).
 
 ---
+## [1.17.0] — 2026-12-22
+
+### Changed
+
+- **CDN: deck.gl and its widgets 9.4.1 → 9.4.3, MapLibre GL JS 6.19.0 → 6.23.1,
+  `@watergis/maplibre-gl-legend` 4.1.0 → 4.2.1.** `@luma.gl/effects` stays on 9.4.2,
+  the luma.gl version deck.gl 9.4.3 embeds. Worth knowing:
+  - deck.gl: `LineLayer`, `ArcLayer`, icons, text and `MVTLayer` tiles are fixed on the
+    globe; a stale async data load can no longer replace newer data; `material: false`
+    turns lighting off.
+  - MapLibre: rounded fill corners (`fill-rounded-corner-distance`), data-driven
+    `fill-extrusion-opacity`, `pitch`/`bearing` in filters, fog without terrain; removed
+    maps and styles release their GPU memory. All reachable through the existing native
+    layer methods.
+  - Legend control: groups can be nested, and long labels wrap (panel at most 320px wide).
+    It is now a `<ul>` tree instead of a `<table>`, so an app's own CSS or tests that
+    target its table rows need `.maplibregl-legend-layer`.
+  - deck.gl 9.4.3 was released today and MapLibre 6.23.1 yesterday, so watch for quick
+    patch releases.
+- **Default widget ids follow deck.gl 9.4.2.** A widget given no `id` reports its events
+  under its class default, and three of those changed: `toggle_widget()` `"icon"` →
+  `"toggle"`, `popup_widget()` `"info"` → `"popup"`, `scrollbar_widget()` `"widget"` →
+  `"scrollbar"`. Apps that compare `widget_event["id"]` with an old default need the new
+  one, or better, an explicit `id=`.
+- Checked against Shiny 1.10.1 (conda-forge) and 1.11.0 (PyPI). The floor stays
+  `shiny>=1.7.0`. Shiny 1.10 refuses WebSockets whose `Origin` doesn't match the host;
+  see the README's prerequisites if your proxy rewrites `Host`.
+
+### Fixed
+
+- **Several widgets of one class without ids all appear.** deck.gl 9.4.2 mounts one widget
+  per id and drops the others, so the second of two `icon_widget()`s or `toggle_widget()`s
+  would have vanished with this upgrade. The client now numbers them (`icon`, `icon-2`,
+  ...), which also tells their `widget_event`s apart. Ids set by the app are left alone.
+
+---
 ## [1.16.1] — 2026-11-20
 
 ### Fixed

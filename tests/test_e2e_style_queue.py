@@ -80,7 +80,8 @@ def test_layer_readded_after_a_basemap_swap_appears(page, n):
     assert page.evaluate(_HAS_LAYER, "pts-circle-1") is False
 
 
-_LEGEND_ROWS = ("() => [...document.querySelectorAll('#smap .legend-table tr')]"
+# One <li> per layer since maplibre-gl-legend 4.2 (a table before).
+_LEGEND_ROWS = ("() => [...document.querySelectorAll('#smap .maplibregl-legend-layer')]"
                 ".map(r => r.innerText.trim())")
 
 
@@ -94,7 +95,7 @@ def test_default_legend_lists_only_the_apps_layers(page):
     page.evaluate("() => window.__deckgl_instances.smap.map.jumpTo({center: [21.1, 55.7], zoom: 6})")
     page.click("#add")  # adds pts-circle-<n> at the map centre
     page.wait_for_function(
-        "() => [...document.querySelectorAll('#smap .legend-table tr')]"
+        "() => [...document.querySelectorAll('#smap .maplibregl-legend-layer')]"
         ".some(r => r.innerText.trim().startsWith('pts-circle'))", timeout=10000)
     rows = page.evaluate(_LEGEND_ROWS)
-    assert all(r.startswith(("pts-circle", "re-circle", "same-circle")) for r in rows), rows
+    assert rows and all(r.startswith(("pts-circle", "re-circle", "same-circle")) for r in rows), rows

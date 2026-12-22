@@ -61,7 +61,8 @@ def running_app(module: str, port: int):
 
 
 @contextmanager
-def browser_page(url: str, ready_selector: str):
+def browser_page(url: str, ready_selector: str, before_load=None):
+    """Open *url*; ``before_load(page)`` runs first, e.g. to add a ``page.route``."""
     from playwright.sync_api import sync_playwright
 
     with sync_playwright() as p:
@@ -72,6 +73,8 @@ def browser_page(url: str, ready_selector: str):
         pg = browser.new_page()
         pg.console_log = []
         pg.on("console", lambda msg: pg.console_log.append(msg.text))
+        if before_load:
+            before_load(pg)
         pg.goto(url)
         pg.wait_for_selector(ready_selector, timeout=30000)
         try:

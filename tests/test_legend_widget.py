@@ -135,6 +135,7 @@ def _prelude() -> str:
         _FAKE_ENV,
         extract_var("LEGEND_DEFAULTS"),
         "var _DeckLayerLegendWidgetClass = null;",
+        extract_function("refreshLegends"),
         extract_function("createDeckLayerLegendWidget"),
         extract_function("assignWidgetIds"),
         extract_function("buildWidgets"),
@@ -275,11 +276,35 @@ class TestLegendClient:
     def test_remove_unregisters_the_widget(self):
         got = _js("""
             var w = mount({ autoIntrospect: true });
-            var registered = mapInstances.m1._legendWidget === w;
+            w.setProps({ title: 'again' });   // re-rendering must not register it twice
+            var registered = mapInstances.m1._legendWidgets.slice();
             w.onRemove();
-            return { registered: registered, after: mapInstances.m1._legendWidget || null };
+            return { registered: registered.length === 1 && registered[0] === w,
+                     after: mapInstances.m1._legendWidgets.length };
         """)
-        assert got == {"registered": True, "after": None}
+        assert got == {"registered": True, "after": 0}
+
+    def test_unticking_in_one_legend_unticks_the_other(self):
+        got = _js("""
+            var one = mount({ id: 'one', autoIntrospect: true });
+            var two = mount({ id: 'two', autoIntrospect: true });
+            var clicked = box(one, 0);
+            clicked.checked = false; clicked.fire('change');
+            return { one: box(one, 0).checked, two: box(two, 0).checked, other: box(two, 1).checked,
+                     kept: box(one, 0) === clicked };   // not re-rendered: it has the focus
+        """)
+        assert got == {"one": False, "two": False, "other": True, "kept": True}
+
+    def test_removing_one_legend_leaves_the_other_refreshing(self):
+        got = _js("""
+            var one = mount({ id: 'one', autoIntrospect: true });
+            var two = mount({ id: 'two', autoIntrospect: true });
+            two.onRemove();
+            mapInstances.m1.lastLayers = [{ id: 'c', type: 'PathLayer', getColor: [0, 0, 255] }];
+            refreshLegends(mapInstances.m1);
+            return labels(one);
+        """)
+        assert got == ["c"]
 
 
 # ---------------------------------------------------------------------------

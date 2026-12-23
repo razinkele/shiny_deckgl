@@ -1,0 +1,94 @@
+"""Run-time state that used to get lost: context loss, automatic dark mode, bookmarks, zeros."""
+import json
+from urllib.parse import quote
+
+from shiny import App, reactive, render, ui
+
+from shiny_deckgl import MapWidget, head_includes, scatterplot_layer, zoom_widget
+
+
+def style(name):
+    return "data:application/json," + quote(json.dumps({"version": 8, "name": name, "sources": {}, "layers": []}))
+
+
+LIGHT, DARK, CHOSEN = style("light"), style("dark"), style("chosen")
+VIEW = {"longitude": 21.1, "latitude": 55.7, "zoom": 6}
+
+m = MapWidget("smap", view_state=dict(VIEW), style=LIGHT, dark_style=DARK, tooltip={"html": "old"})
+# Default controls, and no dark style.
+d = MapWidget("dmap", view_state=dict(VIEW), style=LIGHT)
+
+
+def app_ui(request):
+    return ui.page_fluid(
+        head_includes(),
+        # ?theme=dark: a page that is dark before the maps start.
+        ui.input_dark_mode(id="mode", mode=request.query_params.get("theme", "light")),
+        *[ui.input_action_button(b, b) for b in ("setup", "choose", "drop", "ease", "cluster", "ask", "save")],
+        ui.output_text("answer"),
+        ui.output_text("url"),
+        m.ui(height="250px"),
+        d.ui(height="250px"),
+    )
+
+
+def server(input, output, session):
+    m.enable_bookmarking(session)
+    _answer, _url = reactive.Value(""), reactive.Value("")
+
+    @reactive.effect
+    async def _init():
+        pts = [scatterplot_layer("pts", [[21.1, 55.7]], getPosition="@@d", getRadius=20000)]
+        await m.update(session, pts)
+        await d.update(session, pts, widgets=[zoom_widget()])
+
+    @reactive.effect
+    @reactive.event(input.setup)
+    async def _setup():
+        await m.update_tooltip(session, {"html": "new"})
+        await m.set_controller(session, {"dragPan": False})
+        await m.set_cooperative_gestures(session, True)
+        await m.set_controls(session, [{"type": "scale", "position": "bottom-left"}])
+        await d.add_control(session, "scale", "bottom-left")
+
+    @reactive.effect
+    @reactive.event(input.choose)
+    async def _choose():
+        await m.set_style(session, CHOSEN)
+
+    @reactive.effect
+    @reactive.event(input.drop)
+    async def _drop():
+        await d.set_widgets(session, [])
+
+    @reactive.effect
+    @reactive.event(input.ease)
+    async def _ease():
+        await m.ease_to(session, 22.0, 56.0, zoom=7, duration=0)
+
+    @reactive.effect
+    @reactive.event(input.cluster)
+    async def _cluster():
+        await d.add_cluster_layer(session, "c", [[21.1, 55.7], [21.2, 55.8]], cluster_max_zoom=0,
+                                  cluster_stroke_width=0, point_stroke_width=0)
+
+    @reactive.effect
+    @reactive.event(input.ask)
+    def _ask():
+        _answer.set(f"{input.ask()}:" + json.loads(m.to_json([], session=session))["style"])
+
+    @reactive.effect
+    @reactive.event(input.save)
+    async def _save():
+        _url.set(await session.bookmark.get_bookmark_url() or "")
+
+    @render.text
+    def answer():
+        return _answer()
+
+    @render.text
+    def url():
+        return _url()
+
+
+app = App(app_ui, server, bookmark_store="url")

@@ -167,3 +167,33 @@ def test_session_without_bookmark_support_is_refused():
     from shiny_deckgl import MapWidget
     with pytest.raises(RuntimeError, match="bookmark"):
         MapWidget("m").enable_bookmarking(_FakeSession())
+
+
+def test_server_driven_dark_mode_comes_back():
+    from shiny_deckgl import MapWidget
+    w = MapWidget("m", style="LIGHT", dark_style="DARK", follow_dark_mode=False)
+    s = _BookmarkSession()
+    w.enable_bookmarking(s)
+    asyncio.run(w.set_style(s, "CHOSEN"))
+    asyncio.run(w.set_dark_mode(s, True))
+    st = _state()
+    asyncio.run(_fire(s.bookmark._on_bookmark, st))
+
+    s2 = _BookmarkSession()
+    w.enable_bookmarking(s2)
+    asyncio.run(_fire(s2.bookmark._on_restored, st))
+    assert s2.messages == [
+        ("deck_set_style", {"id": "m", "style": "CHOSEN", "diff": False, "forDark": False}),
+        ("deck_set_dark_mode", {"id": "m", "dark": True}),
+    ]
+    assert w.current_style(s2) == "DARK"
+    asyncio.run(w.set_dark_mode(s2, False))
+    assert w.current_style(s2) == "CHOSEN"
+
+
+def test_a_bookmark_saved_before_1_17_4_still_restores_its_style():
+    from shiny_deckgl import MapWidget
+    w, s = MapWidget("m", dark_style="DARK"), _BookmarkSession()
+    w.enable_bookmarking(s)
+    asyncio.run(_fire(s.bookmark._on_restored, _state(values={"m": {"visible": {}, "style": "OLD"}})))
+    assert w.current_style(s) == "OLD"

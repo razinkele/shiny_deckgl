@@ -11,6 +11,9 @@ import pytest
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from conftest import _FakeSession  # noqa: E402
 
+from shiny_deckgl import MapWidget  # noqa: E402
+from shiny_deckgl.colors import CARTO_POSITRON, OSM_LIBERTY  # noqa: E402
+
 DARK = "https://basemaps.cartocdn.com/gl/dark-matter-nolabels-gl-style/style.json"
 
 
@@ -86,3 +89,53 @@ def test_set_dark_mode_returns_to_the_style_the_session_chose():
     # Per session: another session is untouched.
     asyncio.run(w.set_dark_mode(other, True))
     assert w.current_style(other) == DARK
+
+
+class _Report:
+    """One Shiny input: the last thing the browser said about dark mode."""
+
+    def __init__(self):
+        self.value = None
+
+    def is_set(self):
+        return self.value is not None
+
+    def __call__(self):
+        return self.value
+
+
+def _reporting_session():
+    s, report = _FakeSession(), _Report()
+    s.input = {"m_dark_mode": report}
+    return s, report
+
+
+def test_a_switch_made_by_the_browser_is_followed():
+    w = MapWidget("m", dark_style=DARK)
+    s, report = _reporting_session()
+    assert w.current_style(s) == CARTO_POSITRON
+    report.value = {"dark": True, "style": DARK}
+    assert w.current_style(s) == DARK
+    asyncio.run(w.set_style(s, OSM_LIBERTY))           # chosen for dark mode
+    report.value = {"dark": False, "style": CARTO_POSITRON}
+    assert w.current_style(s) == CARTO_POSITRON
+    report.value = {"dark": True, "style": OSM_LIBERTY}
+    assert w.current_style(s) == OSM_LIBERTY
+
+
+def test_an_old_report_does_not_undo_set_dark_mode():
+    w = MapWidget("m", dark_style=DARK)
+    s, report = _reporting_session()
+    report.value = {"dark": False, "style": CARTO_POSITRON}
+    asyncio.run(w.set_dark_mode(s, True))
+    assert w.current_style(s) == DARK
+
+
+def test_widget_themes_set_at_run_time_are_exported():
+    w = MapWidget("m", widget_theme="light")
+    s = _FakeSession()
+    asyncio.run(w.set_widget_theme(s, "dark-glass", {"--x": "1"}))
+    spec = json.loads(w.to_json([], session=s))
+    assert spec["widgetTheme"] == "dark-glass" and spec["darkWidgetTheme"] == {"--x": "1"}
+    assert 'data-widget-theme="&quot;dark-glass&quot;"' in w.to_html([], session=s)
+    assert json.loads(w.to_json([]))["widgetTheme"] == "light"     # the shared widget is untouched

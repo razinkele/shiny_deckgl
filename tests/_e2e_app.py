@@ -5,6 +5,7 @@ import os
 import socket
 import subprocess
 import sys
+import tempfile
 import time
 from contextlib import contextmanager
 from pathlib import Path
@@ -32,15 +33,19 @@ def running_app(module: str, port: int):
     env = dict(os.environ)
     env["PYTHONPATH"] = os.pathsep.join(
         [str(ROOT / "src"), str(ROOT / "tests" / "_apps"), env.get("PYTHONPATH", "")])
+    # A file, not a pipe: nobody reads it while the test runs, and a full pipe
+    # (4 KB on Windows, a few page loads of access log) blocks the server.
+    log = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
     proc = subprocess.Popen(
         [sys.executable, "-m", "shiny", "run", f"{module}:app", "--port", str(port)],
-        stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, env=env, cwd=str(ROOT),
+        stdout=log, stderr=subprocess.STDOUT, text=True, env=env, cwd=str(ROOT),
     )
     try:
         deadline = time.time() + 60
         while time.time() < deadline:
             if proc.poll() is not None:
-                pytest.fail(f"{module} exited early:\n" + (proc.stdout.read() if proc.stdout else ""))
+                log.seek(0)
+                pytest.fail(f"{module} exited early:\n" + log.read())
             with socket.socket() as s:
                 s.settimeout(1.0)
                 if s.connect_ex(("127.0.0.1", port)) == 0:
@@ -58,6 +63,7 @@ def running_app(module: str, port: int):
             else:
                 proc.terminate()
             proc.wait(timeout=15)
+        log.close()
 
 
 @contextmanager

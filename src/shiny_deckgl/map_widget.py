@@ -10,7 +10,7 @@ import pathlib
 import warnings
 from functools import lru_cache
 from importlib import resources as impresources
-from shiny import ui
+from shiny import reactive, ui
 from typing import TYPE_CHECKING, Any
 
 if TYPE_CHECKING:
@@ -501,6 +501,8 @@ class MapWidget:
     def dark_mode_input_id(self) -> str:
         """Shiny input set when the map switches between light and dark.
 
+        Also set once at start-up on a page that is dark already.
+
         Value: ``{"dark": bool, "style": str | None}`` -- the style now in
         force, so an app that added native layers can re-add them (a style
         swap removes them, as with :meth:`set_style`).
@@ -588,10 +590,10 @@ class MapWidget:
             attrs["data_dark_style"] = self.dark_style
         if not self.follow_dark_mode:
             attrs["data_follow_dark_mode"] = "false"
-        if self.widget_theme is not None:
-            attrs["data_widget_theme"] = json.dumps(self.widget_theme)
-        if self.dark_widget_theme is not None:
-            attrs["data_dark_widget_theme"] = json.dumps(self.dark_widget_theme)
+        for key in ("widget_theme", "dark_widget_theme"):
+            theme = self._recall(session, key)
+            if theme is not None:
+                attrs[f"data_{key}"] = json.dumps(theme)
         if self._recall(session, "cooperative_gestures"):
             attrs["data_cooperative_gestures"] = "true"
         return attrs
@@ -888,13 +890,23 @@ class MapWidget:
                 lyr["id"]: lyr.get("visible", True) is not False
                 for lyr in snap.get("layers", []) if "id" in lyr
             }
-            state.values[self._bare_id] = {"visible": visible, "style": self.current_style(session)}
+            values = {"visible": visible, "style": self.current_style(session)}
+            if self.dark_style:
+                # The style of each mode: the page may reopen in the other one.
+                values["styles"] = {
+                    "light": self._session_value(session, "_light_choice", self.style),
+                    "dark": self._session_value(session, "_dark_choice", self.dark_style),
+                }
+                values["dark"] = bool(self._session_value(session, "_dark", False))
+            state.values[self._bare_id] = values
 
         async def _on_restored(state: Any) -> None:
             vals = (state.values or {}).get(self._bare_id) or {}
             vs = (state.input or {}).get(self.view_state_input_id) if view else None
             saved_style = vals.get("style") if style else None
-            if saved_style and saved_style != self.current_style(session):
+            if saved_style and self.dark_style and "styles" in vals:
+                await self._restore_styles(session, vals["styles"], bool(vals.get("dark")))
+            elif saved_style and saved_style != self.current_style(session):
                 await self.set_style(session, saved_style)
             if vs and vs.get("longitude") is not None and vs.get("latitude") is not None:
                 await self.fly_to(
@@ -908,6 +920,21 @@ class MapWidget:
 
         bookmark.on_bookmark(_on_bookmark)
         bookmark.on_restored(_on_restored)
+
+    async def _restore_styles(self, session: Session, styles: dict, dark: bool) -> None:
+        for key, default in (("light", self.style), ("dark", self.dark_style)):
+            chosen = styles.get(key)
+            if not chosen or chosen == self._session_value(session, f"_{key}_choice", default):
+                continue
+            self._remember(session, f"_{key}_choice", chosen)
+            await session.send_custom_message("deck_set_style", {
+                "id": self.id, "style": chosen, "diff": False, "forDark": key == "dark",
+            })
+        self._sync_dark_mode(session)
+        self._record_dark_mode(session, bool(self._session_value(session, "_dark", False)))
+        # A map that follows the page takes the mode from there.
+        if dark and not self.follow_dark_mode:
+            await self.set_dark_mode(session, True)
 
     def _has_default_controls(self) -> bool:
         """Whether the controls are still the ones ``controls=None`` gives."""
@@ -1230,6 +1257,8 @@ class MapWidget:
         """
         _check_widget_theme("theme", theme)
         _check_widget_theme("dark_theme", dark_theme)
+        self._remember(session, "widget_theme", theme)
+        self._remember(session, "dark_widget_theme", dark_theme)
         await session.send_custom_message("deck_set_widget_theme", {
             "id": self.id,
             "theme": theme,
@@ -1249,6 +1278,14 @@ class MapWidget:
                 await widget.set_dark_mode(session, input.mode() == "dark")
         """
         dark = bool(dark)
+        self._sync_dark_mode(session)      # what the browser said before this call is history
+        self._record_dark_mode(session, dark)
+        await session.send_custom_message("deck_set_dark_mode", {
+            "id": self.id,
+            "dark": dark,
+        })
+
+    def _record_dark_mode(self, session: Session, dark: bool) -> None:
         self._remember(session, "_dark", dark)
         if self.dark_style:
             # Back to the style this session chose with set_style(), not the
@@ -1259,10 +1296,28 @@ class MapWidget:
                 self._session_styles[session] = style
             except TypeError:
                 pass
-        await session.send_custom_message("deck_set_dark_mode", {
-            "id": self.id,
-            "dark": dark,
-        })
+
+    def _sync_dark_mode(self, session: Session | None) -> None:
+        """Take over a light/dark switch the browser made by itself.
+
+        The map follows the page's theme without asking the server and reports
+        it through :attr:`dark_mode_input_id`. Each report counts once, so a
+        later :meth:`set_dark_mode` is not undone by an older one.
+        """
+        inputs = getattr(session, "input", None)
+        if inputs is None:
+            return
+        try:
+            # Isolated: asking for the style must not make the caller depend on it.
+            with reactive.isolate():
+                value = inputs[self.dark_mode_input_id]
+                report = value() if value.is_set() else None
+        except (TypeError, KeyError, AttributeError):   # a stand-in session
+            return
+        if not isinstance(report, dict) or report is self._session_value(session, "_dark_report", None):
+            return
+        self._remember(session, "_dark_report", report)
+        self._record_dark_mode(session, bool(report.get("dark")))
 
     async def set_cooperative_gestures(
         self,
@@ -1448,6 +1503,7 @@ class MapWidget:
             existing sources and layers that are unchanged.  Default
             ``False`` (full style replacement).
         """
+        self._sync_dark_mode(session)
         try:
             self._session_styles[session] = style
         except TypeError:
@@ -1469,9 +1525,11 @@ class MapWidget:
         """The basemap style in force for *session*.
 
         Falls back to the style the widget was constructed with when the
-        session has not changed it (or when no session is given).
+        session has not changed it (or when no session is given). Follows
+        the switches between light and dark that the browser makes.
         """
         if session is not None:
+            self._sync_dark_mode(session)
             try:
                 return self._session_styles.get(session, self.style)
             except TypeError:
@@ -2810,6 +2868,8 @@ class MapWidget:
         effects: list[dict] | None = None,
         *,
         session: "Session | None" = None,
+        widgets: list[dict] | None = None,
+        views: list[dict] | None = None,
     ) -> str:
         """Serialise the map spec (view state, style, layers, effects) to JSON.
 
@@ -2823,12 +2883,15 @@ class MapWidget:
         session
             When given, use the style and tooltip this session set with
             :meth:`set_style` / :meth:`update_tooltip`.
+        widgets, views
+            Optional lists of widget and view dicts, as for :meth:`update`.
 
         Returns
         -------
         str
             A JSON string with keys ``id``, ``viewState``, ``style``,
-            ``tooltip``, ``layers``, and optionally ``effects``.
+            ``tooltip``, ``layers``, and optionally ``effects``,
+            ``widgets`` and ``views``.
         """
         spec: dict = {
             "id": self._bare_id,
@@ -2849,8 +2912,9 @@ class MapWidget:
             value = self._recall(session, attr)
             if value != default:
                 spec[key] = value
-        if effects:
-            spec["effects"] = effects
+        for key, value in (("effects", effects), ("widgets", widgets), ("views", views)):
+            if value:
+                spec[key] = value
         return json.dumps(json_safe(spec), indent=2)
 
     @classmethod
@@ -2866,6 +2930,12 @@ class MapWidget:
         -------
         tuple[MapWidget, list[dict]]
             ``(widget, layers)`` ready for ``widget.update(session, layers)``.
+            Effects, widgets and views belong to an update, not to the
+            widget, so read them from the spec itself::
+
+                spec = json.loads(spec_json)
+                await widget.update(session, layers, effects=spec.get("effects"),
+                                    widgets=spec.get("widgets"), views=spec.get("views"))
         """
         spec = json.loads(spec_json)
         widget = cls(
@@ -2887,6 +2957,9 @@ class MapWidget:
         effects: list[dict] | None = None,
         title: str = "shiny_deckgl Map",
         session: "Session | None" = None,
+        *,
+        widgets: list[dict] | None = None,
+        views: list[dict] | None = None,
     ) -> str:
         """Export the map as a standalone HTML file.
 
@@ -2904,6 +2977,12 @@ class MapWidget:
             Optional list of effects dicts.
         title
             HTML ``<title>`` content.
+        session
+            When given, use the settings this session changed at run time
+            (style, tooltip, controller, gestures, widget themes). Controls
+            changed at run time are not exported; pass them to the constructor.
+        widgets, views
+            Optional lists of widget and view dicts, as for :meth:`update`.
 
         Returns
         -------
@@ -2922,8 +3001,11 @@ class MapWidget:
 
         # NaN/inf → null for valid JSON, and escape "<" so a value containing
         # "</script>" cannot break out of the embedding <script> block (XSS).
-        layers_json = json.dumps(json_safe(layers), indent=2).replace("<", "\\u003c")
-        effects_json = json.dumps(json_safe(effects or []), indent=2).replace("<", "\\u003c")
+        def _embed(value: Any) -> str:
+            return json.dumps(json_safe(value), indent=2).replace("<", "\\u003c")
+
+        layers_json, effects_json = _embed(layers), _embed(effects or [])
+        widgets_json, views_json = _embed(widgets or None), _embed(views or None)
 
         html = f"""<!DOCTYPE html>
 <html lang="en">
@@ -2972,6 +3054,8 @@ if (typeof Shiny === 'undefined') {{
   // Push layers & effects into the already-initialised overlay
   var layersData = {layers_json};
   var effectsData = {effects_json};
+  var widgetsData = {widgets_json};
+  var viewsData = {views_json};
 
   Object.keys(instances).forEach(function(mapId) {{
     var inst = instances[mapId];
@@ -2992,7 +3076,13 @@ if (typeof Shiny === 'undefined') {{
     Promise.all([styleReady, effectsReady]).then(function() {{
       var effects = buildEffects(effectsData);
       if (effects) overlayProps.effects = effects;
+      if (viewsData) overlayProps.views = window.__deckgl_buildViews(viewsData);
+      if (widgetsData) {{
+        window.__deckgl_syncImplicitNavigation(inst, widgetsData);
+        overlayProps.widgets = window.__deckgl_buildWidgets(widgetsData, mapId);
+      }}
       inst.overlay.setProps(overlayProps);
+      window.__deckgl_applyWidgetTheme(inst);
     }});
   }});
   }}).catch(function (err) {{

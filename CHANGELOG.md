@@ -5,6 +5,37 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and version numbers use [Semantic Versioning](https://semver.org/).
 
 ---
+## [Unreleased]
+
+### Added
+
+- `to_html()` and `to_json()` take `widgets=` and `views=`. Effects, widgets and views in a
+  JSON spec are read from the spec itself; `from_json()` still returns `(widget, layers)`.
+
+### Changed
+
+- `dark_mode_input_id` is also set once at start-up when the page is dark already.
+
+### Fixed
+
+- **A map rebuilt after a lost WebGL context keeps what the app changed.** The tooltip,
+  controller, cooperative gestures, controls and the styles set with `set_style()` went back
+  to the constructor's values.
+- **A `partial_update()` right behind a large `update()` is no longer lost** when the map
+  libraries load after the first messages. The patch ran while the large layer was still
+  being fetched over HTTP, and the layer then overwrote it.
+- **`current_style()`, exports and bookmarks follow automatic dark mode.** The server only
+  knew about switches made with `set_dark_mode()`.
+- **Bookmarks keep the light and the dark style apart.** Restoring one on a dark page
+  replaced the map's dark style with its light one.
+- On a page that starts dark, a map without `dark_style=` now gets dark widgets at once.
+- `ease_to(duration=0)` jumps instead of animating for a second, and
+  `add_cluster_layer()` accepts `0` for its numeric options.
+- `to_html()` and `to_json()` use the widget themes set with `set_widget_theme()`.
+- `add_control()` and `remove_control()` no longer bring back the default navigation control
+  that a zoom or compass widget had replaced.
+
+---
 ## [1.17.3] — 2026-12-23
 
 ### Changed

@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import subprocess
 import sys
+import tempfile
 import time
 from pathlib import Path
 from typing import Generator
@@ -54,10 +55,12 @@ def demo_server() -> Generator[subprocess.Popen, None, None]:
                 f"port {PORT} is already in use -- most likely a stale demo "
                 "server from an interrupted run. Kill it before re-running.")
 
+    # A file, not a pipe: see running_app() in _e2e_app.py.
+    log = tempfile.TemporaryFile("w+", encoding="utf-8", errors="replace")
     proc = subprocess.Popen(
         [sys.executable, "-m", "shiny", "run", "shiny_deckgl.app:app",
          "--port", str(PORT)],
-        stdout=subprocess.PIPE,
+        stdout=log,
         stderr=subprocess.STDOUT,
         text=True,
         env=env,
@@ -67,7 +70,8 @@ def demo_server() -> Generator[subprocess.Popen, None, None]:
     deadline = time.time() + 90
     while time.time() < deadline:
         if proc.poll() is not None:
-            out = proc.stdout.read() if proc.stdout else ""
+            log.seek(0)
+            out = log.read()
             pytest.fail(f"demo server exited early (code {proc.returncode}):\n{out[-3000:]}")
         with socket.socket() as sock:
             sock.settimeout(1.0)
@@ -80,6 +84,7 @@ def demo_server() -> Generator[subprocess.Popen, None, None]:
 
     yield proc
     _stop_server(proc)
+    log.close()
 
 
 def _stop_server(proc: subprocess.Popen) -> None:

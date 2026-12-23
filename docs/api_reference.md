@@ -3326,6 +3326,9 @@ A `MapWidget` always draws the map's own view, and the mouse moves that one. Eac
 again inside it, without a basemap. A view without a box would cover the map, so it is left out,
 with a warning unless it is a plain `map_view()`. Extra views do not react to the mouse.
 
+The one exception is `map_view(id="maplibre", ...)`, which replaces the map's own view, for options
+such as `repeat=True`. Use it on the flat map only: under the globe projection layers are misplaced.
+
 ```python
 await widget.update(session, layers=my_layers, views=[
     map_view(id="overview", x="70%", y="5%", width="25%", height="25%", clear=True,

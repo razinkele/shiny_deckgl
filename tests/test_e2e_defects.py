@@ -137,7 +137,10 @@ def test_theme_button_shows_a_mode_the_page_or_an_update_brings(tmp_path):
         assert pg.evaluate(_MODE)["moon"]
         pg.click(_BUTTON)
         pg.wait_for_timeout(300)
-        assert pg.evaluate(_MODE)["dark"] is False
+        assert pg.evaluate(_MODE)["dark"] is False and not pg.evaluate(_MODE)["moon"]
+        pg.click(_BUTTON)                       # an outdated button would ask for light again
+        pg.wait_for_timeout(300)
+        assert pg.evaluate(_MODE)["dark"] and pg.evaluate(_MODE)["moon"]
 
 
 def test_theme_button_starts_in_the_mode_of_a_dark_map(tmp_path):

@@ -24,7 +24,7 @@ _READY = ("() => ['smap', 'dmap'].every(id => { const i = (window.__deckgl_insta
           " return i && i.map.isStyleLoaded() && i.overlay._deck.props.layers.length === 1; })")
 _STYLE = "(n) => (window.__deckgl_instances.smap.map.getStyle() || {}).name === n"
 _LOSE = """(id) => { const c = document.querySelector('#' + id + ' canvas.maplibregl-canvas');
-  c.getContext('webgl2').getExtension('WEBGL_lose_context').loseContext(); }"""
+  (c.getContext('webgl2') || c.getContext('webgl')).getExtension('WEBGL_lose_context').loseContext(); }"""
 
 
 @pytest.fixture(scope="module")
@@ -120,6 +120,16 @@ def test_server_knows_the_style_after_an_automatic_switch(open_page):
     assert _server_style(page) == "light"
 
 
+def test_automatic_switch_is_known_inside_a_module(open_page):
+    page = open_page()
+    page.wait_for_function("() => (window.__deckgl_instances || {})['mod-m']", timeout=15000)
+    _theme(page, "dark")
+    page.wait_for_function("() => window.__deckgl_instances['mod-m'].dark", timeout=10000)
+    page.wait_for_timeout(300)
+    page.click("#mod-ask")
+    page.wait_for_function("() => document.getElementById('mod-answer').innerText.includes('%22dark%22')", timeout=10000)
+
+
 def test_page_that_starts_dark(open_page):
     page = open_page("?theme=dark")
     page.wait_for_function(_STYLE, arg="dark", timeout=10000)
@@ -165,15 +175,19 @@ def test_zero_duration_and_zero_cluster_options(open_page):
 
 
 def test_html_export_shows_widgets_and_views(tmp_path):
-    from shiny_deckgl import MapWidget, map_view, scatterplot_layer, zoom_widget
+    from shiny_deckgl import MapWidget, layer_legend_widget, map_view, scatterplot_layer, zoom_widget
     out = tmp_path / "export.html"
     MapWidget("xmap", view_state={"longitude": 21.1, "latitude": 55.7, "zoom": 6}).to_html(
         [scatterplot_layer("pts", [[21.1, 55.7]], getPosition="@@d")], path=out,
-        widgets=[zoom_widget()], views=[map_view(id="mapbox")])
+        widgets=[zoom_widget(), layer_legend_widget(auto_introspect=True)], views=[map_view(id="mapbox")])
     with browser_page(out.as_uri(), "#xmap .deck-widget-zoom") as pg:
         assert pg.locator("#xmap .maplibregl-ctrl-zoom-in").count() == 0     # replaced, as in an app
         assert pg.evaluate("() => window.__deckgl_instances.xmap.overlay._deck.props.layers.length") == 1
         views = pg.evaluate("() => [].concat(window.__deckgl_instances.xmap.overlay._deck.props.views).map(v => v.id)")
+        legend = "() => document.querySelector('#xmap .deck-layer-legend-widget').innerText.includes('pts')"
+        pg.wait_for_function(legend, timeout=5000)
+        pg.click("#xmap .deck-legend-cb")
+        pg.wait_for_function("() => window.__deckgl_instances.xmap.overlay._deck.props.layers[0].props.visible === false", timeout=5000)
         assert "mapbox" in views             # deck.gl adds the map's own view
 
 

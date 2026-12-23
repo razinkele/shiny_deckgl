@@ -3059,6 +3059,7 @@ if (typeof Shiny === 'undefined') {{
 
   Object.keys(instances).forEach(function(mapId) {{
     var inst = instances[mapId];
+    inst.lastLayers = layersData;   // what a layer legend lists
     var deckLayers = buildDeckLayers(
       cloneLayersData(layersData), mapId
     );

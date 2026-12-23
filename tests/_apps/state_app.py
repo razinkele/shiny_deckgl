@@ -2,7 +2,7 @@
 import json
 from urllib.parse import quote
 
-from shiny import App, reactive, render, ui
+from shiny import App, module, reactive, render, ui
 
 from shiny_deckgl import MapWidget, head_includes, scatterplot_layer, zoom_widget
 
@@ -19,6 +19,23 @@ m = MapWidget("smap", view_state=dict(VIEW), style=LIGHT, dark_style=DARK, toolt
 d = MapWidget("dmap", view_state=dict(VIEW), style=LIGHT)
 
 
+@module.ui
+def panel_ui():
+    return ui.TagList(
+        ui.input_action_button("ask", "ask in the module"), ui.output_text("answer"),
+        MapWidget("m", view_state=dict(VIEW), style=LIGHT, dark_style=DARK).ui(height="150px"))
+
+
+@module.server
+def panel_server(input, output, session):
+    w = MapWidget("m", view_state=dict(VIEW), style=LIGHT, dark_style=DARK)
+
+    @render.text
+    @reactive.event(input.ask)
+    def answer():
+        return w.current_style(session)
+
+
 def app_ui(request):
     return ui.page_fluid(
         head_includes(),
@@ -29,10 +46,12 @@ def app_ui(request):
         ui.output_text("url"),
         m.ui(height="250px"),
         d.ui(height="250px"),
+        panel_ui("mod"),
     )
 
 
 def server(input, output, session):
+    panel_server("mod")
     m.enable_bookmarking(session)
     _answer, _url = reactive.Value(""), reactive.Value("")
 

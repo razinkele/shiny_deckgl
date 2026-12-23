@@ -2170,6 +2170,7 @@
         delete props.text;
         delete props.html;
       }
+      if (/^_?ThemeWidget$/.test(className)) followMapTheme(props, targetId);
       // Custom shiny_deckgl widgets
       if (className === '_DeckLayerLegendWidget') {
         return createDeckLayerLegendWidget(props);
@@ -2192,6 +2193,37 @@
         return null;
       }
     }).filter(Boolean);
+  }
+
+  // The theme button shows the map's own mode and switches it: basemap, legend
+  // and widget theme, as set_dark_mode() does. An app that sets themeMode
+  // decides itself, from the reported event.
+  function followMapTheme(props, targetId) {
+    if (props.themeMode !== undefined) return;
+    props.themeMode = (mapInstances[targetId] || {}).dark ? 'dark' : 'light';
+    props._followsMap = true;
+    props.onThemeModeChange = function (mode) {
+      applyDarkMode(mapInstances[targetId], targetId, mode === 'dark');
+    };
+    // The map's widget theme applies unless the app gave the button its own.
+    if (!props.lightModeTheme && !props.darkModeTheme) {
+      props.lightModeTheme = {};
+      props.darkModeTheme = {};
+    }
+  }
+
+  function syncThemeButtons(instance) {
+    var overlay = instance.overlay;
+    if (!overlay) return;
+    // deck.gl keeps the first object of a widget id mounted and copies later
+    // props onto it, so the one we passed last may be another object.
+    var manager = overlay._deck && overlay._deck.widgetManager;
+    var passed = (overlay._props && overlay._props.widgets) || [];
+    passed.concat(manager ? manager.getWidgets() : []).forEach(function (w) {
+      if (!w || !w.props || !w.props._followsMap) return;
+      w.props.themeMode = instance.dark ? 'dark' : 'light';
+      if (w.updateHTML) w.updateHTML();
+    });
   }
 
   // A SplitterWidget viewLayout: views are view specs or nested layouts.
@@ -3568,6 +3600,7 @@
     if (target && target !== instance.currentStyle) applyStyle(instance, target, false);
     if (instance.el && instance.el.classList) instance.el.classList.toggle('deckgl-dark', dark);
     instance.dark = dark;
+    syncThemeButtons(instance);
     applyWidgetTheme(instance);
     Shiny.setInputValue(mapId + '_dark_mode', { dark: dark, style: instance.currentStyle || null });
   }

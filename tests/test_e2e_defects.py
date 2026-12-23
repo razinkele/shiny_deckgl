@@ -91,3 +91,62 @@ def test_exported_default_navigation_still_gives_way_to_a_zoom_widget(tmp_path):
     with _open(tmp_path, w, session=session, widgets=[zoom_widget()]) as pg:
         pg.wait_for_selector("#m .deck-widget-zoom", timeout=10000)
         assert pg.evaluate("() => Object.keys(window.__deckgl_instances.m.controls)") == ["scale"]
+
+
+_BUTTON = "#m .deck-widget-theme button"
+_MODE = """() => { const i = window.__deckgl_instances.m, el = document.getElementById('m');
+  return { dark: el.classList.contains('deckgl-dark'), style: JSON.parse(decodeURIComponent(i.currentStyle.split(',').slice(1).join(','))).name,
+    moon: !!el.querySelector('.deck-widget-theme .deck-widget-moon'),
+    background: getComputedStyle(el.querySelector('.deck-widget-container')).getPropertyValue('--button-background').trim() }; }"""
+_LIGHT_THEME, _DARK_THEME = {"--button-background": "rgb(1, 1, 1)"}, {"--button-background": "rgb(2, 2, 2)"}
+_IS_LIGHT = {"dark": False, "style": "light", "moon": False, "background": "rgb(1, 1, 1)"}
+_IS_DARK = {"dark": True, "style": "dark", "moon": True, "background": "rgb(2, 2, 2)"}
+
+
+def _themed(tmp_path, session=None, **kwargs):
+    w = _widget(dark_style=_style("dark", "#112233"), widget_theme=_LIGHT_THEME, dark_widget_theme=_DARK_THEME)
+    if session is not None:
+        asyncio.run(w.set_dark_mode(session, True))
+    return _open(tmp_path, w, widgets=[theme_widget(**kwargs)], session=session)
+
+
+def test_theme_button_switches_the_map_both_ways(tmp_path):
+    with _themed(tmp_path) as pg:
+        pg.wait_for_selector(_BUTTON, timeout=10000)
+        assert pg.evaluate(_MODE) == _IS_LIGHT
+        pg.click(_BUTTON)
+        pg.wait_for_timeout(300)
+        assert pg.evaluate(_MODE) == _IS_DARK
+        pg.click(_BUTTON)
+        pg.wait_for_timeout(300)
+        assert pg.evaluate(_MODE) == _IS_LIGHT
+
+
+def test_theme_button_shows_a_mode_the_page_or_an_update_brings(tmp_path):
+    with _themed(tmp_path) as pg:
+        pg.wait_for_selector(_BUTTON, timeout=10000)
+        pg.evaluate("() => document.documentElement.setAttribute('data-bs-theme', 'dark')")
+        pg.wait_for_timeout(300)
+        assert pg.evaluate(_MODE) == _IS_DARK
+        # deck.gl is handed the same widgets again, then rebuilt ones
+        pg.evaluate("""() => { const i = window.__deckgl_instances.m; i.overlay.setProps({pickingRadius: 3});
+          i.overlay.setProps({widgets: window.__deckgl_buildWidgets([{'@@widgetClass': '_ThemeWidget'}], 'm')}); }""")
+        pg.wait_for_timeout(300)
+        assert pg.evaluate(_MODE)["moon"]
+        pg.click(_BUTTON)
+        pg.wait_for_timeout(300)
+        assert pg.evaluate(_MODE)["dark"] is False
+
+
+def test_theme_button_starts_in_the_mode_of_a_dark_map(tmp_path):
+    with _themed(tmp_path, session=_FakeSession()) as pg:
+        pg.wait_for_selector(_BUTTON, timeout=10000)
+        assert pg.evaluate(_MODE)["moon"] and pg.evaluate(_MODE)["dark"]
+
+
+def test_theme_button_reaches_the_server():
+    with running_app("dark_mode_app", PORT):
+        with browser_page(f"http://127.0.0.1:{PORT}/", "#dmap .deck-widget-theme button") as pg:
+            pg.click("#dmap .deck-widget-theme button")
+            pg.wait_for_function("() => document.getElementById('reported').innerText.startsWith('dark=True')", timeout=5000)
+            pg.wait_for_function("() => /dark-matter/.test(document.getElementById('server_style').innerText)", timeout=5000)

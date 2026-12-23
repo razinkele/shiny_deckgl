@@ -9,6 +9,10 @@ and version numbers use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **`theme_widget()` switches the map.** The button only recoloured deck.gl's own widgets; it now
+  does what `set_dark_mode()` does, so a map with a `dark_style` changes its basemap and loses its
+  native layers (re-add them on `dark_mode_input_id`). It shows the map's mode instead of the
+  browser's preference, and no longer replaces the map's widget theme.
 - **`CoordinateSystem.IDENTITY` is `"cartesian"`, as in deck.gl.** It was `"default"`, which on a
   map means longitude and latitude. Use `CoordinateSystem.DEFAULT` for the old behaviour.
 

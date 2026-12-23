@@ -2816,7 +2816,7 @@ All helpers return a plain `dict` with a `"@@widgetClass"` key consumed by the J
 | `loading_widget()` | `LoadingWidget` | — | Spinner during layer loading |
 | `timeline_widget()` | `TimelineWidget` | `"bottom-left"` | Time scrubber for animated layers |
 | `geocoder_widget()` | `GeocoderWidget` | `"top-left"` | Address search |
-| `theme_widget()` | `ThemeWidget` | — | Light/dark theme toggle |
+| `theme_widget()` | `ThemeWidget` | — | Button that switches the map between light and dark, like `set_dark_mode()` |
 | `popup_widget(position, content)` | `PopupWidget` | — (anchored at `position`) | Popup at a map coordinate (v1.12.0) |
 | `icon_widget(icon, label=None)` | `IconWidget` | `"top-left"` | Single Material Symbols button (v1.12.0) |
 | `toggle_widget(icon, *, initial_checked=False, ...)` | `ToggleWidget` | `"top-left"` | On/off button (v1.12.0) |
@@ -2940,7 +2940,7 @@ With `dark_style` the basemap swaps when the page's `data-bs-theme` becomes `"da
 `ui.input_dark_mode(id=...)`), through the same path as `set_style()` (native layers are removed —
 re-add them on `dark_mode_input_id`). With or without a dark style the map div gets `deckgl-dark`,
 which darkens deck.gl's widgets and the layer legend. `follow_dark_mode=False` leaves the switching
-to `set_dark_mode()`.
+to `set_dark_mode()`. A `theme_widget()` button on the map switches that map too, not the page.
 
 ```python
 @reactive.effect

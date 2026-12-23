@@ -13,6 +13,8 @@ and version numbers use [Semantic Versioning](https://semver.org/).
   sitting under it. With `compass_widget()` alone that also removes the +/- buttons; add
   `zoom_widget()`, or pass `controls=` yourself: controls the app chose are left alone.
   The default control returns when the widgets are removed.
+- `to_json()` writes `"controls": null` for a map with the default controls, so
+  `from_json()` gives back a map that still has the default.
 - `info_widget()`'s `placement` is the side of the feature the popup opens on, and its
   default is `"top"` (was `"top-left"`, a widget corner).
 

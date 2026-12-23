@@ -122,6 +122,7 @@ import shiny_deckgl as sdgl
   - [trips\_animation\_ui()](#trips_animation_ui)
   - [trips\_animation\_server()](#trips_animation_server)
   - [Extension Type Alias](#extension-type-alias)
+- [Time Series, Viewport & Animation Helpers](#time-series-viewport--animation-helpers)
 - [Effects Helpers (v1.2)](#effects-helpers-v12)
   - [ambient\_light()](#ambient_light)
   - [point\_light()](#point_light)
@@ -1725,6 +1726,19 @@ speed = anim.speed()
 trail = anim.trail()
 ```
 
+### Extension Type Alias
+
+```python
+from shiny_deckgl.extensions import Extension
+# Extension = str | list[str | dict]
+```
+
+All 8 extension helpers (`brushing_extension`, `data_filter_extension`, etc.) now return `Extension` instead of the previous mixed `str` / `list` annotations. This provides consistent typing for the `extensions` parameter of `layer()`.
+
+---
+
+## Time Series, Viewport & Animation Helpers
+
 ### `timeline_control()` / `timeline_server()`
 
 ```python
@@ -1756,15 +1770,6 @@ animate_prop(prop: str, speed=1.0, loop=True, range_min=0, range_max=360) -> dic
 
 Pass it as a layer property, e.g. `getAngle=animate_prop("angle", speed=90)`: the
 browser advances the value by `speed` units per second, without the server.
-
-### Extension Type Alias
-
-```python
-from shiny_deckgl.extensions import Extension
-# Extension = str | list[str | dict]
-```
-
-All 8 extension helpers (`brushing_extension`, `data_filter_extension`, etc.) now return `Extension` instead of the previous mixed `str` / `list` annotations. This provides consistent typing for the `extensions` parameter of `layer()`.
 
 ---
 

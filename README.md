@@ -127,6 +127,16 @@ browser, all without Java dependencies.
 | **Drawing demo** | Tab 7 — MapboxDraw tools, named markers with popups, spatial query, live interaction log. |
 | **Animation demo** | Tab 8 — Animated Baltic shipping tracks, GreatCircleLayer, GridLayer, speed/trail controls. |
 
+### v1.19 — The Map's Own View
+
+| Capability | Details |
+| --- | --- |
+| **Extra views** *(changed)* | A view in `views=` without `x`, `y`, `width` or `height` would cover the map and is left out, with a warning unless it is a plain `map_view()`. Views with a box draw as insets. |
+| **`theme_widget()`** *(changed)* | The button switches the map between light and dark, basemap included, like `set_dark_mode()`. |
+| **`CoordinateSystem.IDENTITY`** *(changed)* | Means `"cartesian"`, as in deck.gl; use `DEFAULT` for the old value. |
+| **Exports** | `to_html()` and `to_json()` with `session=` keep controls changed at run time, and a dark session's light basemap. |
+| **Layer legend** | The title is readable in dark mode. |
+
 ### v1.18 — State That Stays
 
 | Capability | Details |

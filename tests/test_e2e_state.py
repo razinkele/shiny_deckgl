@@ -179,7 +179,7 @@ def test_html_export_shows_widgets_and_views(tmp_path):
     out = tmp_path / "export.html"
     MapWidget("xmap", view_state={"longitude": 21.1, "latitude": 55.7, "zoom": 6}).to_html(
         [scatterplot_layer("pts", [[21.1, 55.7]], getPosition="@@d")], path=out,
-        widgets=[zoom_widget(), layer_legend_widget(auto_introspect=True)], views=[map_view(id="mapbox")])
+        widgets=[zoom_widget(), layer_legend_widget(auto_introspect=True)], views=[map_view(id="inset", x=0, y=0, width=80, height=80)])
     with browser_page(out.as_uri(), "#xmap .deck-widget-zoom") as pg:
         assert pg.locator("#xmap .maplibregl-ctrl-zoom-in").count() == 0     # replaced, as in an app
         assert pg.evaluate("() => window.__deckgl_instances.xmap.overlay._deck.props.layers.length") == 1
@@ -188,7 +188,7 @@ def test_html_export_shows_widgets_and_views(tmp_path):
         pg.wait_for_function(legend, timeout=5000)
         pg.click("#xmap .deck-legend-cb")
         pg.wait_for_function("() => window.__deckgl_instances.xmap.overlay._deck.props.layers[0].props.visible === false", timeout=5000)
-        assert "mapbox" in views             # deck.gl adds the map's own view
+        assert views == ["maplibre", "inset"]             # deck.gl adds the map's own view
 
 
 def test_patch_survives_when_the_map_libraries_load_late():
@@ -215,13 +215,13 @@ def test_html_export_survives_context_loss(tmp_path):
     out = tmp_path / "export.html"
     MapWidget("xmap", view_state={"longitude": 21.1, "latitude": 55.7, "zoom": 6}).to_html(
         [scatterplot_layer("pts", [[21.1, 55.7]], getPosition="@@d")], path=out,
-        widgets=[zoom_widget()], views=[map_view(id="mapbox")])
+        widgets=[zoom_widget()], views=[map_view(id="inset", x=0, y=0, width=80, height=80)])
     with browser_page(out.as_uri(), "#xmap .deck-widget-zoom") as pg:
         pg.evaluate(_LOSE, "xmap")
         pg.wait_for_function("() => (window.__deckgl_instances.xmap || {})._rebuilds === 1", timeout=20000)
         pg.wait_for_selector("#xmap .deck-widget-zoom", timeout=10000)
         props = pg.evaluate("() => { const p = window.__deckgl_instances.xmap.overlay._deck.props;"
-                            " return [p.layers.length, [].concat(p.views).map(v => v.id).includes('mapbox')]; }")
+                            " return [p.layers.length, [].concat(p.views).map(v => v.id).includes('inset')]; }")
         assert props == [1, True]
 
 

@@ -32,7 +32,7 @@ browser, all without Java dependencies.
 | **Extensions** | `layer(..., extensions=["DataFilterExtension"])` — resolved on the client. |
 | **Binary transport** | `encode_binary_attribute(np_array)` — base64-encodes numpy arrays for high-performance typed-array attributes. |
 | **Lighting & effects** | Pass `effects=[{"type": "LightingEffect", ...}]` to `update()` for ambient/point/directional lighting. |
-| **Multiple views** | `map_view()`, `orthographic_view()`, `first_person_view()` helpers for multi-view layouts. |
+| **Extra views** | `map_view()`, `orthographic_view()`, `first_person_view()` draw insets over the map, such as an overview in a corner. |
 | **HTML export** | `widget.to_html(layers, path="map.html")` — standalone HTML file viewable in any browser. |
 | **JSON spec** | `to_json()` / `from_json()` for serialising and restoring map configurations. |
 | **`@@` accessor convention** | Python strings like `"@@d"` or `"@@d.position"` are resolved to JS arrow functions on the client. |
@@ -108,7 +108,7 @@ browser, all without Java dependencies.
 | **Camera transitions** | `fly_to(longitude, latitude, zoom, speed)` — smooth MapLibre flyTo animation. |
 | | `ease_to(longitude, latitude, zoom, duration)` — linear easeTo animation. |
 | **Transition helper** | `transition(duration, easing, type)` — animate layer property changes on data update. |
-| **Globe view** | `globe_view()` — render the earth as a 3D globe with `GlobeView`. |
+| **Globe view** | `globe_view()` — a `GlobeView` inset; `set_projection(session, "globe")` turns the map itself into a globe. |
 | **deck.gl 9.3.6** | CDN upgraded from 9.1.4 to 9.3.6 with widget support. |
 
 ### Phase 8 — Animation, Geo-Layers & Drawing Demo (v0.9)
@@ -126,6 +126,16 @@ browser, all without Java dependencies.
 | **Client-side animation** | `requestAnimationFrame`-based TripsLayer animation loop — no server polling. |
 | **Drawing demo** | Tab 7 — MapboxDraw tools, named markers with popups, spatial query, live interaction log. |
 | **Animation demo** | Tab 8 — Animated Baltic shipping tracks, GreatCircleLayer, GridLayer, speed/trail controls. |
+
+### v1.19 — The Map's Own View
+
+| Capability | Details |
+| --- | --- |
+| **Extra views** *(changed)* | A view in `views=` without `x`, `y`, `width` or `height` would cover the map and is left out, with a warning unless it is a plain `map_view()`. Views with a box draw as insets. |
+| **`theme_widget()`** *(changed)* | The button switches the map between light and dark, basemap included, like `set_dark_mode()`. |
+| **`CoordinateSystem.IDENTITY`** *(changed)* | Means `"cartesian"`, as in deck.gl; use `DEFAULT` for the old value. |
+| **Exports** | `to_html()` and `to_json()` with `session=` keep controls changed at run time, and a dark session's light basemap. |
+| **Layer legend** | The title is readable in dark mode. |
 
 ### v1.18 — State That Stays
 
@@ -206,7 +216,7 @@ Found by driving every tab and control of the demo in a browser (`tools/demo_swe
 | Capability | Details |
 | --- | --- |
 | **Reconnect resync** | `resend_last_update()` replays the session's merged state (patches, visibility, widgets), not the last `update()` delta, and leaves the camera alone. |
-| **`CoordinateSystem.DEFAULT`** | Was `"-1"` (rejected by deck.gl 9); now an alias of `IDENTITY`. |
+| **`CoordinateSystem.DEFAULT`** | Was `"-1"` (rejected by deck.gl 9); now `"default"`. |
 | **Runtime** | `set_style(diff=True)` no longer stalls native-layer calls; unsupported projections normalised; default nav control yields to Zoom/Compass widgets. |
 | **Demo** | Query count, blank readbacks, camera re-flying, multi-MB overlay resends and SST recolouring fixed; widget events, reconnect and `map_options` shown. |
 | **CI** | Browser suite runs in CI for the first time (`browser` extra, markers, strict launch mode). |
@@ -416,7 +426,7 @@ Found by driving every tab and control of the demo in a browser (`tools/demo_swe
 | **`simple_mesh_layer()`** | Place 3-D OBJ/PLY models on the map. |
 | **`terrain_layer()`** | Reconstruct mesh from Terrain-RGB height-map tiles. |
 | **`fp64_extension()`** | Double-precision GPU rendering for extreme zoom levels. |
-| **`orbit_view()`** | `OrbitView` — orbit a camera around a 3-D target. |
+| **`orbit_view()`** | `OrbitView` — a 3-D object from a chosen angle, as an inset. |
 | **Demo refactored** | 14 → 11 tabs: Effects merged into 3D Visualisation, Clusters into MapLibre Controls, Extensions into Advanced, Animation into Seal IBM; new Layer Gallery tab (all 33 layer helpers). |
 | **JS `buildEffects`** | Updated for `SunLight` support via `@@sunLight` marker. |
 

@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import html as _html_mod
+import copy
 import json
 import pathlib
 import warnings
@@ -40,6 +41,23 @@ __all__ = ["MapWidget"]
 # Pre-computed sorted constants for validation error messages (avoid sorting on every error)
 _CONTROL_TYPES_SORTED: tuple[str, ...] = tuple(sorted(CONTROL_TYPES))
 _CONTROL_POSITIONS_SORTED: tuple[str, ...] = tuple(sorted(CONTROL_POSITIONS))
+
+
+def _covers_the_map(view: dict) -> bool:
+    """Whether the client leaves *view* out; ``buildMapViews()`` is the same rule."""
+    return view.get("id") != "maplibre" and all(
+        view.get(k) is None for k in ("x", "y", "width", "height"))
+
+
+def _warn_covering_views(views: list[dict] | None) -> None:
+    """Warn about views that would cover the map, for the caller's caller."""
+    for view in views or []:
+        kind = view.get("@@type", "MapView")
+        if not _covers_the_map(view) or (kind == "MapView" and not view.get("viewState")):
+            continue        # a plain map_view() is the view the map already has
+        hint = ('Use set_projection(session, "globe") for a globe.' if kind == "GlobeView"
+                else "Give it x, y, width and height to draw it as an inset.")
+        warnings.warn(f"{kind} covers the map and is left out. {hint}", UserWarning, stacklevel=3)
 
 
 def _validate_tooltip(tooltip: dict | None) -> None:
@@ -569,8 +587,11 @@ class MapWidget:
         # Absent means "our default": the client then drops the navigation
         # control when a zoom/compass widget takes its place. Controls the app
         # chose, [] included, are always written.
-        if not self._has_default_controls():
-            attrs["data_controls"] = json.dumps(self.controls)
+        controls = self._recall(session, "controls")
+        if not self._has_default_controls(session):
+            attrs["data_controls"] = json.dumps(controls)
+            if self._navigation_is_default(session):
+                attrs["data_implicit_navigation"] = "true"
         # Deck-level props (v0.7.0)
         if self.picking_radius != 0:
             attrs["data_picking_radius"] = str(self.picking_radius)
@@ -636,10 +657,11 @@ class MapWidget:
             ``[{"type": "LightingEffect", "ambientLight": {...}, "pointLights": [...]}]``.
             ``None`` (default) keeps the current effects; ``[]`` removes them.
         views
-            Optional list of view dicts (e.g. from ``map_view()``,
-            ``orthographic_view()``).  When provided the JS client passes
-            them to ``overlay.setProps({views})``.  ``None`` (default) keeps
-            the current views; ``[]`` restores deck.gl's default view.
+            Optional list of views to draw besides the map's own, e.g.
+            ``map_view(x="70%", y="5%", width="25%", height="25%")``. A view
+            without ``x``, ``y``, ``width`` or ``height`` would cover the map
+            and is left out, with a warning unless it is a plain ``map_view()``.
+            ``None`` (default) keeps the current views; ``[]`` removes them.
         picking_radius
             Override picking radius for this update.
         use_device_pixels
@@ -687,6 +709,7 @@ class MapWidget:
         if effects is not None:
             payload["effects"] = effects
         if views is not None:
+            _warn_covering_views(views)
             payload["views"] = views
         # Deck-level props
         if picking_radius is not None:
@@ -937,9 +960,25 @@ class MapWidget:
         if dark and not self.follow_dark_mode:
             await self.set_dark_mode(session, True)
 
-    def _has_default_controls(self) -> bool:
+    def _has_default_controls(self, session: Session | None = None) -> bool:
         """Whether the controls are still the ones ``controls=None`` gives."""
-        return self._default_controls and self.controls == list(_DEFAULT_CONTROLS)
+        return (self._recall(session, "_default_controls")
+                and self._recall(session, "controls") == list(_DEFAULT_CONTROLS))
+
+    def _navigation_is_default(self, session: Session | None = None) -> bool:
+        """Whether the navigation control is our default among other controls.
+
+        Such a control still gives way to a zoom or compass widget.
+        """
+        return (self._recall(session, "_default_controls")
+                and _DEFAULT_CONTROLS[0] in self._recall(session, "controls"))
+
+    def _record_control(self, session: Session, control_type: str, spec: dict | None) -> None:
+        """Keep this session's controls as the client does: one of each type."""
+        kept = [c for c in self._recall(session, "controls") if c.get("type") != control_type]
+        self._remember(session, "controls", kept + ([copy.deepcopy(spec)] if spec else []))
+        if control_type == "navigation":
+            self._remember(session, "_default_controls", False)     # now the app's choice
 
     # -- RPC: ask the browser and await its answer (v1.13.0) ------------------
     # Python sends deck_request {id, requestId, method, params}; the runtime
@@ -1667,6 +1706,9 @@ class MapWidget:
         """
         _validate_choice(control_type, CONTROL_TYPES, "control type", _CONTROL_TYPES_SORTED)
         _validate_choice(position, CONTROL_POSITIONS, "position", _CONTROL_POSITIONS_SORTED)
+        self._record_control(session, control_type, {
+            "type": control_type, "position": position, "options": options or {},
+        })
         await session.send_custom_message("deck_add_control", {
             "id": self.id,
             "controlType": control_type,
@@ -1688,6 +1730,7 @@ class MapWidget:
         control_type
             The control type string to remove (e.g. ``"scale"``).
         """
+        self._record_control(session, control_type, None)
         await session.send_custom_message("deck_remove_control", {
             "id": self.id,
             "controlType": control_type,
@@ -1733,6 +1776,11 @@ class MapWidget:
                 "position": pos,
                 "options": ctrl.get("options", {}),
             })
+        first: dict[str, dict] = {}
+        for ctrl in payload_controls:           # the client mounts one of each type
+            first.setdefault(ctrl["type"], ctrl)
+        self._remember(session, "controls", copy.deepcopy(list(first.values())))
+        self._remember(session, "_default_controls", False)
         await session.send_custom_message("deck_set_controls", {
             "id": self.id,
             "controls": payload_controls,
@@ -2882,8 +2930,8 @@ class MapWidget:
         effects
             Optional list of effects dicts.
         session
-            When given, use the style and tooltip this session set with
-            :meth:`set_style` / :meth:`update_tooltip`.
+            When given, use the settings this session changed at run time
+            (style, tooltip, controller, gestures, controls, widget themes).
         widgets, views
             Optional lists of widget and view dicts, as for :meth:`update`.
 
@@ -2907,7 +2955,10 @@ class MapWidget:
             spec["mapboxApiKey"] = self.mapbox_api_key
         # Always written: [] (no controls) must not come back as the default,
         # and null (our default) must not come back as the app's own choice.
-        spec["controls"] = None if self._has_default_controls() else self.controls
+        spec["controls"] = (None if self._has_default_controls(session)
+                            else self._recall(session, "controls"))
+        if spec["controls"] is not None and self._navigation_is_default(session):
+            spec["implicitNavigation"] = True
         # Other settings only when they differ from the constructor default.
         for key, attr, default in _JSON_WIDGET_SETTINGS:
             value = self._recall(session, attr)
@@ -2948,6 +2999,7 @@ class MapWidget:
             controls=spec.get("controls"),
             **{attr: spec[key] for key, attr, _ in _JSON_WIDGET_SETTINGS if key in spec},
         )
+        widget._default_controls = widget._default_controls or bool(spec.get("implicitNavigation"))
         layers = spec.get("layers", [])
         return widget, layers
 
@@ -2980,8 +3032,7 @@ class MapWidget:
             HTML ``<title>`` content.
         session
             When given, use the settings this session changed at run time
-            (style, tooltip, controller, gestures, widget themes). Controls
-            changed at run time are not exported; pass them to the constructor.
+            (style, tooltip, controller, gestures, controls, widget themes).
         widgets, views
             Optional lists of widget and view dicts, as for :meth:`update`.
 
@@ -2990,6 +3041,7 @@ class MapWidget:
         str
             The full HTML document.
         """
+        _warn_covering_views(views)
         js_src, css_src = _read_bundled_resources()
 
         # Same data-* attributes as ui(); htmltools escapes every value.
@@ -3009,6 +3061,9 @@ class MapWidget:
         widgets_json, views_json = _embed(widgets or None), _embed(views or None)
         self._sync_dark_mode(session)
         dark_json = _embed(bool(self._session_value(session, "_dark", False)))
+        light_style_json = _embed(self._session_value(session, "_light_choice", self.style))
+        dark_style_json = _embed(self._session_value(session, "_dark_choice", self.dark_style)
+                                 if self.dark_style else None)
 
         html = f"""<!DOCTYPE html>
 <html lang="en">
@@ -3067,9 +3122,11 @@ if (typeof Shiny === 'undefined') {{
     inst.lastDeckSpecs = {{ effects: effectsData }};
     if (widgetsData) inst.lastDeckSpecs.widgets = widgetsData;
     if (viewsData) inst.lastDeckSpecs.views = viewsData;
-    if ({dark_json}) {{   // the exporting session was dark; its style is on the map already
+    // The styles the exporting session goes back to; its current one is on the map.
+    inst.lightStyle = {light_style_json};
+    inst.darkStyle = {dark_style_json};
+    if ({dark_json}) {{
       inst.dark = true;
-      if (inst.darkStyle) inst.darkStyle = inst.currentStyle;
       inst.el.classList.add('deckgl-dark');
     }}
     var deckLayers = buildDeckLayers(

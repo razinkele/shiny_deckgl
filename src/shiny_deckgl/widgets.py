@@ -241,10 +241,18 @@ def geocoder_widget(placement: str = "top-left", **kwargs) -> dict:
 
 
 def theme_widget(**kwargs) -> dict:
-    """Create a ``ThemeWidget`` spec (light/dark theme toggle).
+    """Create a ``ThemeWidget`` spec: a button that switches the map's mode.
 
-    State changes are reported through
-    :attr:`~shiny_deckgl.MapWidget.widget_event_input_id`.
+    A click does what :meth:`~shiny_deckgl.MapWidget.set_dark_mode` does: the
+    basemap changes when the map has a ``dark_style`` (native layers are then
+    removed), and the widgets and legend change with it. The rest of the page
+    keeps its theme. The button always shows the map's mode, so deck.gl's
+    ``initialThemeMode`` has no effect.
+
+    The new mode is reported through
+    :attr:`~shiny_deckgl.MapWidget.dark_mode_input_id`, and the click through
+    :attr:`~shiny_deckgl.MapWidget.widget_event_input_id`. With ``themeMode``
+    set, a click is only reported and the app decides.
     """
     return {"@@widgetClass": "_ThemeWidget", **kwargs}
 

@@ -1260,7 +1260,7 @@ class TestCoordinateSystemMatchesDeckGL9:
     def test_enum_values_are_the_deckgl_9_strings(self):
         from shiny_deckgl import COORDINATE_SYSTEM
         for name, expected in self.DECKGL_9.items():
-            member = getattr(COORDINATE_SYSTEM, "IDENTITY" if name == "DEFAULT" else name)
+            member = getattr(COORDINATE_SYSTEM, name)
             assert member.value == expected, f"{name} is {member.value!r}, deck.gl 9 wants {expected!r}"
 
     def test_default_layer_emits_a_valid_coordinate_system(self):
@@ -1815,10 +1815,10 @@ class TestResendReplaysSessionState:
         assert [lyr["id"] for lyr in p["layers"]] == ["a"] and p["layers"][0]["getRadius"] == 1
 
 
-class TestCoordinateSystemDefaultIsIdentity:
-    def test_default_aliases_identity(self):
+class TestCoordinateSystemDefaultAndIdentity:
+    def test_identity_is_cartesian_as_in_deckgl(self):
         from shiny_deckgl.enums import CoordinateSystem
-        assert CoordinateSystem.DEFAULT is CoordinateSystem.IDENTITY
+        assert CoordinateSystem.IDENTITY is CoordinateSystem.CARTESIAN
         assert CoordinateSystem.DEFAULT.value == "default"
 
     def test_default_serialises_to_a_deckgl_9_string(self):

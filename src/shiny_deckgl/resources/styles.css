@@ -46,7 +46,7 @@ html, body { height: 100%; margin: 0; }
   color: #e6e8ec;
   box-shadow: 0 0 0 2px rgba(255, 255, 255, 0.12);
 }
-.deckgl-map.deckgl-dark .deck-legend-header { background: #24272c; }
+.deckgl-map.deckgl-dark .deck-legend-header { background: #24272c; color: inherit; }
 .deckgl-map.deckgl-dark .deck-legend-header:hover { background: #2c3036; }
 .deckgl-map.deckgl-dark .deck-legend-row:hover { background: rgba(255, 255, 255, 0.06); }
 

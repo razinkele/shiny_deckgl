@@ -331,7 +331,7 @@ Push a new set of deck.gl layers (and optionally a new camera, effects, or views
 | `view_state` | `dict \| None` | `None` | New camera position to animate/jump to. |
 | `transition_duration` | `int` | `0` | Milliseconds for `flyTo` animation.  `0` = instant `jumpTo`. |
 | `effects` | `list[dict] \| None` | `None` | Lighting / post-processing effects (see [Lighting & Effects](#lighting--effects)). |
-| `views` | `list[dict] \| None` | `None` | View specs from `map_view()`, `orthographic_view()`, etc. |
+| `views` | `list[dict] \| None` | `None` | Extra views to draw over the map, each with a box (see [View Helpers](#view-helpers)). |
 
 **Example:**
 
@@ -451,7 +451,7 @@ Export the map as a **standalone HTML file** that works without Shiny.  The file
 | `path` | `None` | File path to write.  If `None`, returns the HTML string without writing. |
 | `effects` | `None` | Optional effects to embed. |
 | `title` | `"shiny_deckgl Map"` | HTML `<title>`. |
-| `session` | `None` | Use the settings this session changed at run time (style, tooltip, controller, gestures, widget themes).  Controls changed at run time are not exported. |
+| `session` | `None` | Use the settings this session changed at run time (style, tooltip, controller, gestures, controls, widget themes). |
 | `widgets`, `views` | `None` | Optional widgets and views to embed, as for `update()`. |
 
 ```python
@@ -2816,7 +2816,7 @@ All helpers return a plain `dict` with a `"@@widgetClass"` key consumed by the J
 | `loading_widget()` | `LoadingWidget` | — | Spinner during layer loading |
 | `timeline_widget()` | `TimelineWidget` | `"bottom-left"` | Time scrubber for animated layers |
 | `geocoder_widget()` | `GeocoderWidget` | `"top-left"` | Address search |
-| `theme_widget()` | `ThemeWidget` | — | Light/dark theme toggle |
+| `theme_widget()` | `ThemeWidget` | — | Button that switches the map between light and dark, like `set_dark_mode()` |
 | `popup_widget(position, content)` | `PopupWidget` | — (anchored at `position`) | Popup at a map coordinate (v1.12.0) |
 | `icon_widget(icon, label=None)` | `IconWidget` | `"top-left"` | Single Material Symbols button (v1.12.0) |
 | `toggle_widget(icon, *, initial_checked=False, ...)` | `ToggleWidget` | `"top-left"` | On/off button (v1.12.0) |
@@ -2940,7 +2940,7 @@ With `dark_style` the basemap swaps when the page's `data-bs-theme` becomes `"da
 `ui.input_dark_mode(id=...)`), through the same path as `set_style()` (native layers are removed —
 re-add them on `dark_mode_input_id`). With or without a dark style the map div gets `deckgl-dark`,
 which darkens deck.gl's widgets and the layer legend. `follow_dark_mode=False` leaves the switching
-to `set_dark_mode()`.
+to `set_dark_mode()`. A `theme_widget()` button on the map switches that map too, not the page.
 
 ```python
 @reactive.effect
@@ -3319,7 +3319,25 @@ layer("ScatterplotLayer", "pts",
 
 ## View Helpers
 
-Override the default `MapView` or use multiple views for split-screen / non-geo layouts.
+Draw extra views over the map, such as an overview in a corner.
+
+A `MapWidget` always draws the map's own view, and the mouse moves that one. Each view passed as
+`views=` needs a box — `x`, `y`, `width`, `height`, as pixels or percentages — and draws every layer
+again inside it, without a basemap. A view without a box would cover the map, so it is left out,
+with a warning unless it is a plain `map_view()`. Extra views do not react to the mouse.
+
+The one exception is `map_view(id="maplibre", ...)`, which replaces the map's own view, for options
+such as `repeat=True`. Use it on the flat map only: under the globe projection layers are misplaced.
+
+```python
+await widget.update(session, layers=my_layers, views=[
+    map_view(id="overview", x="70%", y="5%", width="25%", height="25%", clear=True,
+             viewState={"id": "maplibre", "zoom": 3}),
+])
+```
+
+`viewState` is the view's camera; `"id": "maplibre"` takes whatever it does not set from the map, so
+this overview follows the map at a fixed zoom. `clear=True` hides the map's layers behind the box.
 
 ### `map_view()`
 
@@ -3327,7 +3345,7 @@ Override the default `MapView` or use multiple views for split-screen / non-geo 
 map_view(**kwargs) -> dict
 ```
 
-Create a `MapView` spec.  Accepts any [MapView properties](https://deck.gl/docs/api-reference/core/map-view) such as `controller`, `x`, `y`, `width`, `height`.
+Create a `MapView` spec.  Accepts any [MapView properties](https://deck.gl/docs/api-reference/core/map-view) such as `x`, `y`, `width`, `height`, `viewState`, `clear`.
 
 ### `orthographic_view()`
 
@@ -3343,7 +3361,7 @@ Create an `OrthographicView` spec for non-geographic flat-plane visualisations (
 first_person_view(**kwargs) -> dict
 ```
 
-Create a `FirstPersonView` spec for immersive 3D walkthroughs.
+Create a `FirstPersonView` spec: the scene from a point on the ground.
 
 ### `globe_view()`
 
@@ -3351,11 +3369,11 @@ Create a `FirstPersonView` spec for immersive 3D walkthroughs.
 globe_view(**kwargs) -> dict
 ```
 
-Create a `GlobeView` spec for a 3D globe projection. Renders the earth as a globe rather than a flat Mercator projection. Useful for visualising global datasets.
+Create a `GlobeView` spec for a small globe beside the map. To show the map itself, basemap and
+layers, as a globe, use `set_projection()`:
 
 ```python
-await widget.update(session, layers=my_layers,
-                    views=[globe_view(controller=True)])
+await widget.set_projection(session, "globe")
 ```
 
 ### `orbit_view()`
@@ -3364,27 +3382,20 @@ await widget.update(session, layers=my_layers,
 orbit_view(**kwargs) -> dict
 ```
 
-Create an `OrbitView` spec for orbiting around a 3-D target (meshes, point clouds).  The camera orbits around a `target` point rather than a geographic location.
+Create an `OrbitView` spec: 3-D objects (meshes, point clouds) in cartesian coordinates, seen from a
+chosen angle. The camera goes in `viewState`:
 
-| Parameter | Type | Description |
+| Key | Type | Description |
 | --- | --- | --- |
-| `target` | `list[float]` | `[x, y, z]` point to orbit around. |
+| `target` | `list[float]` | `[x, y, z]` point to look at. |
 | `rotationX` | `float` | Rotation around the X axis (pitch). |
 | `rotationOrbit` | `float` | Rotation around the orbit axis (yaw). |
 | `zoom` | `float` | Zoom level. |
-| `controller` | `bool` | Enable user interaction (default `True`). |
-
-```python
-await widget.update(session, layers=my_layers,
-                    views=[orbit_view(target=[0, 0, 0], zoom=4, controller=True)])
-```
-
-**Multi-view example:**
 
 ```python
 await widget.update(session, layers=my_layers, views=[
-    map_view(id="main", controller=True, width="50%"),
-    map_view(id="minimap", x="50%", width="50%", controller=False),
+    orbit_view(id="model", x="70%", y="5%", width="25%", height="25%", clear=True,
+               viewState={"target": [0, 0, 0], "zoom": 1, "rotationX": 30, "rotationOrbit": 30}),
 ])
 ```
 

@@ -1311,7 +1311,7 @@
       dark: startDark,
       controls: initialControls,
       // true when the navigation control is our default, not the app's choice
-      _implicitNavigation: el.dataset.controls === undefined,
+      _implicitNavigation: el.dataset.controls === undefined || el.dataset.implicitNavigation === 'true',
       nativeLayers: {},        // tracks native MapLibre layers added via add_maplibre_layer
       _legendAutoTargets: legendAutoTargets,  // live default targets for legend controls
       // TripsLayer animation state (v0.9.0)
@@ -2040,6 +2040,26 @@
     }).filter(v => v !== null);
   }
 
+  // The views=[...] of an update or export. deck.gl always draws the map's own
+  // view ('maplibre') first and gives it the pointer, so a view without a box
+  // would draw every layer again over the whole map. Such a view is left out;
+  // _covers_the_map() in map_widget.py is the same rule.
+  function buildMapViews(viewsData) {
+    if (!viewsData) return undefined;
+    var kept = viewsData.filter(function (v) {
+      if (!v || v.id === 'maplibre') return !!v;
+      if (['x', 'y', 'width', 'height'].some(function (k) { return v[k] != null; })) return true;
+      var type = v['@@type'] || 'MapView';
+      if (type !== 'MapView' || v.viewState) {
+        console.warn('[shiny_deckgl] ' + type + ' covers the map and was left out. ' + (type === 'GlobeView'
+          ? 'Use set_projection(session, "globe") for a globe.'
+          : 'Give it x, y, width and height to draw it as an inset.'));
+      }
+      return false;
+    });
+    return buildViews(kept);
+  }
+
   // -----------------------------------------------------------------------
   // Helper: resolve widget specs → deck.gl Widget instances (v0.8.0)
   // -----------------------------------------------------------------------
@@ -2170,6 +2190,7 @@
         delete props.text;
         delete props.html;
       }
+      if (/^_?ThemeWidget$/.test(className)) followMapTheme(props, targetId);
       // Custom shiny_deckgl widgets
       if (className === '_DeckLayerLegendWidget') {
         return createDeckLayerLegendWidget(props);
@@ -2192,6 +2213,40 @@
         return null;
       }
     }).filter(Boolean);
+  }
+
+  // The theme button shows the map's own mode and switches it: basemap, legend
+  // and widget theme, as set_dark_mode() does. An app that sets themeMode
+  // decides itself, from the reported event.
+  function followMapTheme(props, targetId) {
+    if (props.themeMode !== undefined) {
+      props._followsMap = false;   // deck.gl may copy these props onto a button that did
+      return;
+    }
+    props.themeMode = (mapInstances[targetId] || {}).dark ? 'dark' : 'light';
+    props._followsMap = true;
+    props.onThemeModeChange = function (mode) {
+      applyDarkMode(mapInstances[targetId], targetId, mode === 'dark');
+    };
+    // The map's widget theme applies unless the app gave the button its own.
+    if (!props.lightModeTheme && !props.darkModeTheme) {
+      props.lightModeTheme = {};
+      props.darkModeTheme = {};
+    }
+  }
+
+  function syncThemeButtons(instance) {
+    var overlay = instance.overlay;
+    if (!overlay) return;
+    // deck.gl keeps the first object of a widget id mounted and copies later
+    // props onto it, so the one we passed last may be another object.
+    var manager = overlay._deck && overlay._deck.widgetManager;
+    var passed = (overlay._props && overlay._props.widgets) || [];
+    passed.concat(manager ? manager.getWidgets() : []).forEach(function (w) {
+      if (!w || !w.props || !w.props._followsMap) return;
+      w.props.themeMode = instance.dark ? 'dark' : 'light';
+      if (w.updateHTML) w.updateHTML();
+    });
   }
 
   // A SplitterWidget viewLayout: views are view specs or nested layouts.
@@ -3167,7 +3222,7 @@
 
     // Views (MapView, OrthographicView, FirstPersonView)
     if (pending('views')) {
-      const views = buildViews(deckSpecs.views);
+      const views = buildMapViews(deckSpecs.views);
       if (views !== undefined) overlayProps.views = views;
       applied.views = deckSpecs.views;
     }
@@ -3568,6 +3623,7 @@
     if (target && target !== instance.currentStyle) applyStyle(instance, target, false);
     if (instance.el && instance.el.classList) instance.el.classList.toggle('deckgl-dark', dark);
     instance.dark = dark;
+    syncThemeButtons(instance);
     applyWidgetTheme(instance);
     Shiny.setInputValue(mapId + '_dark_mode', { dark: dark, style: instance.currentStyle || null });
   }
@@ -3682,7 +3738,15 @@
     const instance = mapInstances[payload.id];
     if (!instance) return;
 
-    removeControlSpec(instance, payload.controlType);
+    if (payload.controlType === 'navigation') {
+      // The app's choice: a zoom widget that goes must not bring it back.
+      instance._implicitNavigation = false;
+      instance._droppedNavigation = null;
+    }
+    // Queued like deck_add_control, so the two keep their order.
+    whenStyleReady(instance.map, function () {
+      removeControlSpec(instance, payload.controlType);
+    });
   });
 
   // -----------------------------------------------------------------------
@@ -4892,7 +4956,7 @@
   window.__deckgl_initMap = initMap;
   window.__deckgl_buildDeckLayers = buildDeckLayers;
   window.__deckgl_buildEffects = buildEffects;
-  window.__deckgl_buildViews = buildViews;
+  window.__deckgl_buildViews = buildMapViews;
   window.__deckgl_buildWidgets = buildWidgets;
   window.__deckgl_syncImplicitNavigation = syncImplicitNavigation;
   window.__deckgl_preloadEffects = preloadPostProcessModules;

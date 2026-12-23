@@ -40,7 +40,13 @@ def test_overlay_is_the_maplibre_integration(page):
     assert page.evaluate("() => window.__deckgl_instances.gmap.overlay instanceof deck.MapLibreOverlay")
 
 
+def test_a_plain_map_view_does_not_draw_the_layers_twice(page):
+    assert page.evaluate("() => window.__deckgl_instances.gmap.overlay._deck.getViewports().map(v => v.id)") == ["maplibre"]
+
+
 def test_point_stays_on_its_location_in_globe_projection(page):
+    # MapLibre refuses a projection until the basemap style is there.
+    page.wait_for_function("() => window.__deckgl_instances.gmap.map.isStyleLoaded()", timeout=30000)
     page.evaluate("() => window.__deckgl_instances.gmap.map.setProjection({type: 'globe'})")
     page.wait_for_timeout(1500)
     got = page.evaluate("""() => {

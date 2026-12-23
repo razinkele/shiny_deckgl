@@ -20,6 +20,8 @@ function applyStyle(instance, style, diff) { applied.push([style, diff]); instan
 // Widget themes have their own browser test (test_e2e_widget_theme.py).
 var themed = [];
 function applyWidgetTheme(instance) { themed.push(!!instance.dark); }
+// So does the theme button (test_e2e_defects.py).
+function syncThemeButtons() {}
 function makeEl() {
   var cls = {};
   return { dataset: {}, classList: { toggle: function (c, on) { cls[c] = !!on; }, contains: function (c) { return !!cls[c]; } } };

@@ -5,6 +5,32 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and version numbers use [Semantic Versioning](https://semver.org/).
 
 ---
+## [1.19.0] — 2026-12-24
+
+### Changed
+
+- **A view that would cover the map is left out.** deck.gl always draws the map's own view, so a view
+  in `views=` without `x`, `y`, `width` or `height` drew every layer a second time over it, from
+  another camera for `globe_view()`, `orbit_view()`, `orthographic_view()` and `first_person_view()`.
+  Those now warn. A plain `map_view()` is dropped silently; semi-transparent layers under one get
+  lighter. Views with a box still draw as insets. Use `set_projection(session, "globe")` for a globe.
+- **`theme_widget()` switches the map.** The button only recoloured deck.gl's own widgets; it now
+  does what `set_dark_mode()` does, so a map with a `dark_style` changes its basemap and loses its
+  native layers (re-add them on `dark_mode_input_id`). It shows the map's mode instead of the
+  browser's preference, and no longer replaces the map's widget theme.
+- **`CoordinateSystem.IDENTITY` is `"cartesian"`, as in deck.gl.** It was `"default"`, which on a
+  map means longitude and latitude. Use `CoordinateSystem.DEFAULT` for the old behaviour.
+
+### Fixed
+
+- **Exports keep the controls changed at run time.** `to_html()` and `to_json()` with `session=`
+  follow `add_control()`, `remove_control()` and `set_controls()`.
+- **Removed controls stay removed.** `remove_control()` right after `add_control()` while a basemap
+  loads, or for the default navigation control while a zoom widget stands in for it.
+- **An export of a dark session keeps its light basemap** for a later switch to light.
+- **A layer legend's title is readable in dark mode.** It was dark grey on a dark bar.
+
+---
 ## [1.18.0] — 2026-12-23
 
 ### Added

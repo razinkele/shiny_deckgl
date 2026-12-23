@@ -5,6 +5,13 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and version numbers use [Semantic Versioning](https://semver.org/).
 
 ---
+## [Unreleased]
+
+### Fixed
+
+- **A layer legend's title is readable in dark mode.** It was dark grey on a dark bar.
+
+---
 ## [1.18.0] — 2026-12-23
 
 ### Added

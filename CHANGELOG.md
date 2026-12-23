@@ -5,6 +5,19 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and version numbers use [Semantic Versioning](https://semver.org/).
 
 ---
+## [1.17.2] — 2026-12-23
+
+### Fixed
+
+- **Drawing works while the map is still loading.** After `enable_draw()` the draw buttons
+  showed at once, but mapbox-gl-draw ignored clicks on the map until every tile had
+  loaded, so the first corners of a polygon could go missing on a slow connection. It now
+  starts listening as soon as the control is added, also with `default_mode=`.
+- **Several layer legends on one map stay in step.** Unticking a layer in one
+  `layer_legend_widget()` left it ticked in the others, and only the legend drawn last
+  followed layer updates.
+
+---
 ## [1.17.1] — 2026-12-22
 
 ### Fixed

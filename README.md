@@ -127,6 +127,24 @@ browser, all without Java dependencies.
 | **Drawing demo** | Tab 7 — MapboxDraw tools, named markers with popups, spatial query, live interaction log. |
 | **Animation demo** | Tab 8 — Animated Baltic shipping tracks, GreatCircleLayer, GridLayer, speed/trail controls. |
 
+### v1.17 — deck.gl 9.4.3 & MapLibre 6.23
+
+| Capability | Details |
+| --- | --- |
+| **CDN** | deck.gl 9.4.3, MapLibre 6.23.1, maplibre-gl-legend 4.2.1 (its rows are now a list, not a table). |
+| **Widget ids** | Widgets given no `id` are numbered (`icon`, `icon-2`, ...), so several of one class all appear. The default ids of toggle, popup and scrollbar widgets changed; see the changelog if you read `widget_event["id"]`. |
+| **Drawing** | Works while the map is still loading; clicks made before the last tile arrived used to be lost (1.17.2). |
+| **Layer legends** | Several `layer_legend_widget()`s on one map all appear (1.17.1) and stay in step (1.17.2). |
+
+### v1.16 — Widget Themes & MapLibre 6 Exports
+
+| Capability | Details |
+| --- | --- |
+| **Widget themes** | `MapWidget(widget_theme=..., dark_widget_theme=...)` and `set_widget_theme()` apply deck.gl's built-in themes or a dict of CSS variables. |
+| **Standalone exports** | `to_html()` uses MapLibre 6, the same pin as served pages. |
+| **Legend control** | `legend_control()` uses maplibre-gl-legend 4, loaded the first time a map asks for it. |
+| **Drawing** | The draw buttons can be clicked, and are styled, under MapLibre (1.16.1). |
+
 ### v1.15.2 — Demo Sweep Fixes
 
 Found by driving every tab and control of the demo in a browser (`tools/demo_sweep.py`).

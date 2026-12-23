@@ -19,6 +19,7 @@ sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _e2e_app import browser_page, running_app  # noqa: E402
 
 PORT = 18784
+LOADING_PORT = 18790
 SECOND_PORT = 18789  # not PORT + 1: that is test_e2e_splitter's port
 
 
@@ -102,3 +103,34 @@ def test_the_draw_buttons_can_be_clicked():
                     return distinct.size >= 3;
                 }""",
                 timeout=5000)
+
+
+def test_a_polygon_can_be_drawn_while_tiles_are_still_loading():
+    """mapbox-gl-draw connects to the map only once ``map.loaded()`` is true.
+
+    That is false while any tile is loading, but the buttons already work, so
+    the clicks made until then were lost. Here the tiles never arrive.
+    """
+    def hold_tiles(pg):
+        pg.route("**/*.mvt*", lambda route: None)
+
+    with running_app("draw_app", LOADING_PORT):
+        with browser_page(f"http://127.0.0.1:{LOADING_PORT}/", "#dmap", hold_tiles) as pg:
+            pg.wait_for_selector("#dmap .mapbox-gl-draw_polygon", timeout=30000)
+            pg.click("#dmap .mapbox-gl-draw_polygon")
+            box = pg.locator("#dmap").bounding_box()
+            corners = [(box["x"] + fx * box["width"], box["y"] + fy * box["height"])
+                       for fx, fy in [(0.4, 0.4), (0.6, 0.4), (0.5, 0.7)]]
+            for x, y in corners[:-1]:
+                pg.mouse.click(x, y)
+                pg.wait_for_timeout(250)
+            pg.mouse.dblclick(*corners[-1])
+            pg.wait_for_timeout(500)
+            state = pg.evaluate(
+                """() => {
+                    const i = window.__deckgl_instances.dmap;
+                    return { loaded: i.map.loaded(), mode: i.draw.getMode(),
+                             rings: i.draw.getAll().features.map(f => f.geometry.coordinates[0].length) };
+                }""")
+            assert state["loaded"] is False, "the tiles were not held back, so this proves nothing"
+            assert state == {"loaded": False, "mode": "simple_select", "rings": [4]}

@@ -180,6 +180,14 @@
     autoIntrospect: false, excludeLayers: [], labelMap: {}, includeHidden: false,
   };
 
+  // Redraws every layer legend mounted on a map (a map can have several),
+  // except *skip*: the legend being clicked, which would lose its focus.
+  function refreshLegends(instance, skip) {
+    (instance._legendWidgets || []).slice().forEach(function (w) {
+      if (w !== skip) w._refresh();
+    });
+  }
+
   function createDeckLayerLegendWidget(props) {
     if (!_DeckLayerLegendWidgetClass) {
       var Base = (typeof deck !== 'undefined' && deck.Widget) ? deck.Widget : null;
@@ -219,7 +227,9 @@
 
       proto.onRemove = function () {
         var inst = this._mapId ? mapInstances[this._mapId] : null;
-        if (inst && inst._legendWidget === this) inst._legendWidget = null;
+        if (inst && inst._legendWidgets) {
+          inst._legendWidgets = inst._legendWidgets.filter(function (w) { return w !== this; }, this);
+        }
         this._mapId = null;
         this._rootEl = null;
       };
@@ -242,7 +252,9 @@
         this._resolveMapId();
         // Register this widget on the mapInstance for refresh callbacks
         if (this._mapId && mapInstances[this._mapId]) {
-          mapInstances[this._mapId]._legendWidget = this;
+          var owner = mapInstances[this._mapId];
+          if (!owner._legendWidgets) owner._legendWidgets = [];
+          if (owner._legendWidgets.indexOf(this) < 0) owner._legendWidgets.push(this);
         }
         this._renderInto(el);
       };
@@ -601,6 +613,7 @@
         if (visible) delete inst._legendUserHidden[layerId];
         else inst._legendUserHidden[layerId] = true;
         renderNow(inst, this._mapId);
+        refreshLegends(inst, this);
         // Report the toggle so the server can keep its own state in step;
         // otherwise its next update() would silently undo the user's choice.
         Shiny.setInputValue(this._mapId + '_legend_visibility',
@@ -2984,7 +2997,7 @@
     // Build layers and cache raw props for visibility toggling
     const layersData = payload.layers || [];
     instance.lastLayers = layersData;
-    if (instance._legendWidget) instance._legendWidget._refresh();
+    refreshLegends(instance);
 
     // Pre-rasterise any SVG icon atlases so the cache is warm before
     // buildDeckLayers runs (it checks the cache synchronously).
@@ -3120,7 +3133,7 @@
     // Update the canonical cache synchronously so rapid consecutive partial
     // updates merge against the latest patch even while SVG atlases preload.
     instance.lastLayers = merged;
-    if (instance._legendWidget) instance._legendWidget._refresh();
+    refreshLegends(instance);
     instance._partialUpdateGen = (instance._partialUpdateGen || 0) + 1;
     var partialUpdateGen = instance._partialUpdateGen;
 
@@ -3282,7 +3295,7 @@
       return copy;
     });
     instance.lastLayers = patched;
-    if (instance._legendWidget) instance._legendWidget._refresh();
+    refreshLegends(instance);
 
     renderNow(instance, targetId);
   });
@@ -4197,6 +4210,21 @@
     classes.ATTRIBUTION = 'maplibregl-ctrl-attrib';
   }
 
+  // mapbox-gl-draw shows its buttons at once but listens to the map only once
+  // map.loaded() is true, and that stays false while any tile is loading:
+  // clicks made until then were lost, so the first corners of a polygon went
+  // missing on a slow connection. All it needs is a parsed style to add its
+  // sources and layers to, which the caller has waited for, so report the map
+  // as loaded while the control is added and it connects right away.
+  function addDrawControl(map, draw) {
+    map.loaded = function () { return true; };   // shadows the prototype's
+    try {
+      map.addControl(draw, 'top-left');
+    } finally {
+      delete map.loaded;
+    }
+  }
+
   // -----------------------------------------------------------------------
   // deck_enable_draw — add MapboxDraw to the map
   // -----------------------------------------------------------------------
@@ -4241,7 +4269,7 @@
       // names are read when the control is created, so set them first.
       useMapLibreClassNames(MapboxDraw);
       const draw = new MapboxDraw(drawOpts);
-      instance.map.addControl(draw, 'top-left');
+      addDrawControl(instance.map, draw);
       instance.draw = draw;
 
       if (payload.defaultMode && payload.defaultMode !== 'simple_select') {

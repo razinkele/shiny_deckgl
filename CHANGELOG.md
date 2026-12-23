@@ -9,6 +9,11 @@ and version numbers use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
+- **A view that would cover the map is left out.** deck.gl always draws the map's own view, so a view
+  in `views=` without `x`, `y`, `width` or `height` drew every layer a second time over it, from
+  another camera for `globe_view()`, `orbit_view()`, `orthographic_view()` and `first_person_view()`.
+  Those now warn. A plain `map_view()` is dropped silently; semi-transparent layers under one get
+  lighter. Views with a box still draw as insets. Use `set_projection(session, "globe")` for a globe.
 - **`theme_widget()` switches the map.** The button only recoloured deck.gl's own widgets; it now
   does what `set_dark_mode()` does, so a map with a `dark_style` changes its basemap and loses its
   native layers (re-add them on `dark_mode_input_id`). It shows the map's mode instead of the

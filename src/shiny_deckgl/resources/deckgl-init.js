@@ -2040,6 +2040,26 @@
     }).filter(v => v !== null);
   }
 
+  // The views=[...] of an update or export. deck.gl always draws the map's own
+  // view ('maplibre') first and gives it the pointer, so a view without a box
+  // would draw every layer again over the whole map. Such a view is left out;
+  // _covers_the_map() in map_widget.py is the same rule.
+  function buildMapViews(viewsData) {
+    if (!viewsData) return undefined;
+    var kept = viewsData.filter(function (v) {
+      if (!v || v.id === 'maplibre') return !!v;
+      if (['x', 'y', 'width', 'height'].some(function (k) { return v[k] != null; })) return true;
+      var type = v['@@type'] || 'MapView';
+      if (type !== 'MapView' || v.viewState) {
+        console.warn('[shiny_deckgl] ' + type + ' covers the map and was left out. ' + (type === 'GlobeView'
+          ? 'Use set_projection(session, "globe") for a globe.'
+          : 'Give it x, y, width and height to draw it as an inset.'));
+      }
+      return false;
+    });
+    return buildViews(kept);
+  }
+
   // -----------------------------------------------------------------------
   // Helper: resolve widget specs → deck.gl Widget instances (v0.8.0)
   // -----------------------------------------------------------------------
@@ -3199,7 +3219,7 @@
 
     // Views (MapView, OrthographicView, FirstPersonView)
     if (pending('views')) {
-      const views = buildViews(deckSpecs.views);
+      const views = buildMapViews(deckSpecs.views);
       if (views !== undefined) overlayProps.views = views;
       applied.views = deckSpecs.views;
     }
@@ -4925,7 +4945,7 @@
   window.__deckgl_initMap = initMap;
   window.__deckgl_buildDeckLayers = buildDeckLayers;
   window.__deckgl_buildEffects = buildEffects;
-  window.__deckgl_buildViews = buildViews;
+  window.__deckgl_buildViews = buildMapViews;
   window.__deckgl_buildWidgets = buildWidgets;
   window.__deckgl_syncImplicitNavigation = syncImplicitNavigation;
   window.__deckgl_preloadEffects = preloadPostProcessModules;

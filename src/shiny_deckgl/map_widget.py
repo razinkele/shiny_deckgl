@@ -42,6 +42,23 @@ _CONTROL_TYPES_SORTED: tuple[str, ...] = tuple(sorted(CONTROL_TYPES))
 _CONTROL_POSITIONS_SORTED: tuple[str, ...] = tuple(sorted(CONTROL_POSITIONS))
 
 
+def _covers_the_map(view: dict) -> bool:
+    """Whether the client leaves *view* out; ``buildMapViews()`` is the same rule."""
+    return view.get("id") != "maplibre" and all(
+        view.get(k) is None for k in ("x", "y", "width", "height"))
+
+
+def _warn_covering_views(views: list[dict] | None) -> None:
+    """Warn about views that would cover the map, for the caller's caller."""
+    for view in views or []:
+        kind = view.get("@@type", "MapView")
+        if not _covers_the_map(view) or (kind == "MapView" and not view.get("viewState")):
+            continue        # a plain map_view() is the view the map already has
+        hint = ('Use set_projection(session, "globe") for a globe.' if kind == "GlobeView"
+                else "Give it x, y, width and height to draw it as an inset.")
+        warnings.warn(f"{kind} covers the map and is left out. {hint}", UserWarning, stacklevel=3)
+
+
 def _validate_tooltip(tooltip: dict | None) -> None:
     """Validate tooltip config — shared by constructor and update_tooltip."""
     if tooltip is None:
@@ -639,10 +656,11 @@ class MapWidget:
             ``[{"type": "LightingEffect", "ambientLight": {...}, "pointLights": [...]}]``.
             ``None`` (default) keeps the current effects; ``[]`` removes them.
         views
-            Optional list of view dicts (e.g. from ``map_view()``,
-            ``orthographic_view()``).  When provided the JS client passes
-            them to ``overlay.setProps({views})``.  ``None`` (default) keeps
-            the current views; ``[]`` restores deck.gl's default view.
+            Optional list of views to draw besides the map's own, e.g.
+            ``map_view(x="70%", y="5%", width="25%", height="25%")``. A view
+            without ``x``, ``y``, ``width`` or ``height`` would cover the map
+            and is left out, with a warning unless it is a plain ``map_view()``.
+            ``None`` (default) keeps the current views; ``[]`` removes them.
         picking_radius
             Override picking radius for this update.
         use_device_pixels
@@ -690,6 +708,7 @@ class MapWidget:
         if effects is not None:
             payload["effects"] = effects
         if views is not None:
+            _warn_covering_views(views)
             payload["views"] = views
         # Deck-level props
         if picking_radius is not None:
@@ -3018,6 +3037,7 @@ class MapWidget:
         str
             The full HTML document.
         """
+        _warn_covering_views(views)
         js_src, css_src = _read_bundled_resources()
 
         # Same data-* attributes as ui(); htmltools escapes every value.

@@ -1,4 +1,10 @@
-"""Deck.gl view helpers (MapView, OrthographicView, etc.)."""
+"""Deck.gl view helpers (MapView, OrthographicView, etc.).
+
+A ``MapWidget`` always draws the map's own view, and the mouse moves that one.
+Views passed as ``views=`` are extra ones drawn over it: give each a box
+(``x``, ``y``, ``width``, ``height``; numbers or percentages) and a camera
+(``viewState``). One without a box would cover the map and is left out.
+"""
 
 from __future__ import annotations
 
@@ -17,8 +23,8 @@ def map_view(**kwargs) -> dict:
     Parameters
     ----------
     **kwargs
-        Any MapView properties (``controller``, ``x``, ``y``, ``width``,
-        ``height``, etc.).
+        Any MapView properties (``x``, ``y``, ``width``, ``height``,
+        ``viewState``, ``clear``, etc.).
     """
     return {"@@type": "MapView", **kwargs}
 
@@ -39,7 +45,8 @@ def first_person_view(**kwargs) -> dict:
 def globe_view(**kwargs) -> dict:
     """Create a ``GlobeView`` spec for a 3D globe projection.
 
-    Renders the earth as a globe rather than a flat Mercator projection.
+    To show the map itself as a globe, use
+    :meth:`~shiny_deckgl.MapWidget.set_projection` instead.
     """
     return {"@@type": "GlobeView", **kwargs}
 
@@ -47,14 +54,14 @@ def globe_view(**kwargs) -> dict:
 def orbit_view(**kwargs) -> dict:
     """Create an ``OrbitView`` spec for orbiting around a 3D target.
 
-    Useful for inspecting 3-D objects (meshes, point clouds) from any
-    angle.  The camera orbits around a ``target`` point.
+    Shows 3-D objects (meshes, point clouds) in cartesian coordinates from
+    a chosen angle, as an inset on the map.
 
     Parameters
     ----------
     **kwargs
-        View properties: ``target`` (``[x, y, z]``), ``rotationX``,
-        ``rotationOrbit``, ``zoom``, ``minZoom``, ``maxZoom``,
-        ``controller``, etc.
+        View properties: ``x``, ``y``, ``width``, ``height``, and the
+        camera as ``viewState={"target": [x, y, z], "zoom": ...,
+        "rotationX": ..., "rotationOrbit": ...}``.
     """
     return {"@@type": "OrbitView", **kwargs}

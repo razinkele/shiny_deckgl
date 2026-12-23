@@ -8,6 +8,7 @@ from __future__ import annotations
 import asyncio
 import json
 import sys
+import warnings
 from pathlib import Path
 from urllib.parse import quote
 
@@ -21,7 +22,8 @@ from _e2e_app import browser_page, running_app  # noqa: E402
 from conftest import _FakeSession  # noqa: E402
 
 from shiny_deckgl import (  # noqa: E402
-    MapWidget, layer_legend_widget, scatterplot_layer, theme_widget, zoom_widget,
+    MapWidget, first_person_view, globe_view, layer_legend_widget, map_view, orbit_view,
+    orthographic_view, scatterplot_layer, theme_widget, zoom_widget,
 )
 
 PORT = 18795
@@ -44,10 +46,10 @@ def _points():
     return [scatterplot_layer("pts", [[21.1, 55.7]], getPosition="@@d", getRadius=20000)]
 
 
-def _open(tmp_path, widget, layers=None, **kwargs):
+def _open(tmp_path, widget, layers=None, before_load=None, **kwargs):
     out = tmp_path / "page.html"
     widget.to_html(_points() if layers is None else layers, path=out, **kwargs)
-    return browser_page(out.as_uri(), "#m .maplibregl-canvas")
+    return browser_page(out.as_uri(), "#m .maplibregl-canvas", before_load=before_load)
 
 
 # Lowest WCAG contrast between text and what is behind it, over the legend.
@@ -150,3 +152,44 @@ def test_theme_button_reaches_the_server():
             pg.click("#dmap .deck-widget-theme button")
             pg.wait_for_function("() => document.getElementById('reported').innerText.startsWith('dark=True')", timeout=5000)
             pg.wait_for_function("() => /dark-matter/.test(document.getElementById('server_style').innerText)", timeout=5000)
+
+
+_VIEWPORTS = """() => window.__deckgl_instances.m.overlay._deck.getViewports()
+  .map(v => [v.id, v.x, v.y, v.width, v.height, v.project([21.1, 55.7]).slice(0, 2).map(Math.round)])"""
+
+
+@pytest.mark.parametrize(("view", "hint"), [
+    (map_view(controller=True), None),
+    (globe_view(controller=True), 'set_projection(session, "globe")'),
+    (orbit_view(target=[0, 0, 0], zoom=4), "OrbitView"),
+    (orthographic_view(), "OrthographicView"),
+    (first_person_view(), "FirstPersonView"),
+], ids=["map", "globe", "orbit", "orthographic", "first-person"])
+def test_a_view_that_would_cover_the_map_is_left_out(tmp_path, view, hint):
+    """It drew every layer a second time, from its own camera, over the map."""
+    said = []
+    with warnings.catch_warnings(record=True) as caught:
+        warnings.simplefilter("always")
+        page = _open(tmp_path, _widget(), views=[view],
+                     before_load=lambda pg: pg.on("console", lambda m: said.append(m.text)))
+    with page as pg:
+        pg.wait_for_timeout(500)
+        assert [v[0] for v in pg.evaluate(_VIEWPORTS)] == ["maplibre"]
+    messages = [str(w.message) for w in caught]
+    if hint is None:
+        assert messages == [] and not [t for t in said if "covers the map" in t]
+    else:
+        assert len(messages) == 1 and hint in messages[0]
+        assert any("covers the map" in t for t in said)
+
+
+def test_a_boxed_view_is_drawn_as_an_inset(tmp_path):
+    """The example in the API reference."""
+    inset = map_view(id="overview", x="70%", y="5%", width="25%", height="25%", clear=True,
+                     viewState={"id": "maplibre", "zoom": 3})
+    with _open(tmp_path, _widget(), views=[inset]) as pg:
+        pg.wait_for_timeout(500)
+        views = {v[0]: v[1:] for v in pg.evaluate(_VIEWPORTS)}
+        assert set(views) == {"maplibre", "overview"}
+        x, y, width, height, centre = views["overview"]
+        assert width < views["maplibre"][2] / 3 and centre == [round(width / 2), round(height / 2)]

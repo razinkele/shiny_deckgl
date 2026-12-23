@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import base64
 import html as _html_mod
+import copy
 import json
 import pathlib
 import warnings
@@ -975,7 +976,7 @@ class MapWidget:
     def _record_control(self, session: Session, control_type: str, spec: dict | None) -> None:
         """Keep this session's controls as the client does: one of each type."""
         kept = [c for c in self._recall(session, "controls") if c.get("type") != control_type]
-        self._remember(session, "controls", kept + ([spec] if spec else []))
+        self._remember(session, "controls", kept + ([copy.deepcopy(spec)] if spec else []))
         if control_type == "navigation":
             self._remember(session, "_default_controls", False)     # now the app's choice
 
@@ -1775,7 +1776,10 @@ class MapWidget:
                 "position": pos,
                 "options": ctrl.get("options", {}),
             })
-        self._remember(session, "controls", payload_controls)
+        first: dict[str, dict] = {}
+        for ctrl in payload_controls:           # the client mounts one of each type
+            first.setdefault(ctrl["type"], ctrl)
+        self._remember(session, "controls", copy.deepcopy(list(first.values())))
         self._remember(session, "_default_controls", False)
         await session.send_custom_message("deck_set_controls", {
             "id": self.id,
@@ -3057,6 +3061,9 @@ class MapWidget:
         widgets_json, views_json = _embed(widgets or None), _embed(views or None)
         self._sync_dark_mode(session)
         dark_json = _embed(bool(self._session_value(session, "_dark", False)))
+        light_style_json = _embed(self._session_value(session, "_light_choice", self.style))
+        dark_style_json = _embed(self._session_value(session, "_dark_choice", self.dark_style)
+                                 if self.dark_style else None)
 
         html = f"""<!DOCTYPE html>
 <html lang="en">
@@ -3115,9 +3122,11 @@ if (typeof Shiny === 'undefined') {{
     inst.lastDeckSpecs = {{ effects: effectsData }};
     if (widgetsData) inst.lastDeckSpecs.widgets = widgetsData;
     if (viewsData) inst.lastDeckSpecs.views = viewsData;
-    if ({dark_json}) {{   // the exporting session was dark; its style is on the map already
+    // The styles the exporting session goes back to; its current one is on the map.
+    inst.lightStyle = {light_style_json};
+    inst.darkStyle = {dark_style_json};
+    if ({dark_json}) {{
       inst.dark = true;
-      if (inst.darkStyle) inst.darkStyle = inst.currentStyle;
       inst.el.classList.add('deckgl-dark');
     }}
     var deckLayers = buildDeckLayers(

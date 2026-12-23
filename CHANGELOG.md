@@ -25,6 +25,9 @@ and version numbers use [Semantic Versioning](https://semver.org/).
 
 - **Exports keep the controls changed at run time.** `to_html()` and `to_json()` with `session=`
   follow `add_control()`, `remove_control()` and `set_controls()`.
+- **Removed controls stay removed.** `remove_control()` right after `add_control()` while a basemap
+  loads, or for the default navigation control while a zoom widget stands in for it.
+- **An export of a dark session keeps its light basemap** for a later switch to light.
 - **A layer legend's title is readable in dark mode.** It was dark grey on a dark bar.
 
 ---

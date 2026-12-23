@@ -53,3 +53,20 @@ def test_a_navigation_control_the_app_added_is_its_own():
     asyncio.run(w.add_control(s, "navigation", "top-right"))
     assert "data_implicit_navigation" not in w._map_data_attrs(s)
     assert _types(_spec(w, s)) == ["navigation"]
+
+
+def test_recorded_options_are_not_the_callers_dict():
+    w, s, options = MapWidget("m"), _FakeSession(), {"unit": "metric"}
+    asyncio.run(w.add_control(s, "scale", options=options))
+    options["unit"] = "imperial"
+    assert _spec(w, s)["controls"][1]["options"] == {"unit": "metric"}
+    asyncio.run(w.set_controls(s, [{"type": "scale", "options": options}]))
+    options["unit"] = "nautical"
+    assert _spec(w, s)["controls"][0]["options"] == {"unit": "imperial"}
+
+
+def test_one_control_of_each_type_is_recorded():
+    """The map mounts the first of two; an export must not mount both."""
+    w, s = MapWidget("m"), _FakeSession()
+    asyncio.run(w.set_controls(s, [{"type": "scale", "position": "top-left"}, {"type": "scale"}]))
+    assert [c["position"] for c in _spec(w, s)["controls"]] == ["top-left"]

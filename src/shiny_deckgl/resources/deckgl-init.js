@@ -2219,7 +2219,10 @@
   // and widget theme, as set_dark_mode() does. An app that sets themeMode
   // decides itself, from the reported event.
   function followMapTheme(props, targetId) {
-    if (props.themeMode !== undefined) return;
+    if (props.themeMode !== undefined) {
+      props._followsMap = false;   // deck.gl may copy these props onto a button that did
+      return;
+    }
     props.themeMode = (mapInstances[targetId] || {}).dark ? 'dark' : 'light';
     props._followsMap = true;
     props.onThemeModeChange = function (mode) {
@@ -3735,7 +3738,15 @@
     const instance = mapInstances[payload.id];
     if (!instance) return;
 
-    removeControlSpec(instance, payload.controlType);
+    if (payload.controlType === 'navigation') {
+      // The app's choice: a zoom widget that goes must not bring it back.
+      instance._implicitNavigation = false;
+      instance._droppedNavigation = null;
+    }
+    // Queued like deck_add_control, so the two keep their order.
+    whenStyleReady(instance.map, function () {
+      removeControlSpec(instance, payload.controlType);
+    });
   });
 
   // -----------------------------------------------------------------------

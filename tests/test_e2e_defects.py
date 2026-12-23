@@ -196,3 +196,49 @@ def test_a_boxed_view_is_drawn_as_an_inset(tmp_path):
         assert set(views) == {"maplibre", "overview"}
         _, _, width, height, centre = views["overview"]
         assert width < views["maplibre"][2] / 3 and centre == [round(width / 2), round(height / 2)]
+
+
+def test_export_of_a_dark_session_can_go_back_to_light(tmp_path):
+    session = _FakeSession()
+    w = _widget(dark_style=_style("dark", "#112233"), widget_theme=_LIGHT_THEME, dark_widget_theme=_DARK_THEME)
+    asyncio.run(w.set_dark_mode(session, True))
+    with _open(tmp_path, w, widgets=[theme_widget()], session=session) as pg:
+        pg.wait_for_selector(_BUTTON, timeout=10000)
+        assert pg.evaluate(_MODE) == _IS_DARK
+        for expected in (_IS_LIGHT, _IS_DARK):
+            pg.click(_BUTTON)
+            pg.wait_for_timeout(300)
+            assert pg.evaluate(_MODE) == expected
+
+
+def test_messages_in_a_live_app():
+    """Control order, a removed default control, and a button the app takes over."""
+    send = "([name, msg]) => window.Shiny.shinyapp.dispatchMessage(JSON.stringify({custom: {[name]: {id: 'dmap', ...msg}}}))"
+    with running_app("state_app", PORT):
+        with browser_page(f"http://127.0.0.1:{PORT}/", "#dmap .maplibregl-canvas") as pg:
+            pg.wait_for_function("() => window.__deckgl_instances?.dmap?.map.isStyleLoaded()", timeout=30000)
+            controls = "() => Object.keys(window.__deckgl_instances.dmap.controls)"
+
+            # the default navigation control, displaced by the app's zoom widget, then removed
+            pg.wait_for_selector("#dmap .deck-widget-zoom", timeout=5000)
+            pg.evaluate(send, ["deck_remove_control", {"controlType": "navigation"}])
+            pg.evaluate(send, ["deck_set_widgets", {"widgets": []}])
+            pg.wait_for_selector("#dmap .deck-widget-zoom", state="detached", timeout=5000)
+            assert pg.evaluate(controls) == []
+
+            # added and removed while a basemap loads
+            pg.evaluate(f"(messages) => {{ messages.forEach({send}); }}", [
+                ["deck_set_style", {"style": _style("next")}],
+                ["deck_add_control", {"controlType": "scale"}],
+                ["deck_remove_control", {"controlType": "scale"}]])
+            pg.wait_for_timeout(1500)
+            assert pg.evaluate(controls) == []
+
+            # a button that followed the map, now set by the app
+            theme = {"@@widgetClass": "_ThemeWidget"}
+            pg.evaluate(send, ["deck_set_widgets", {"widgets": [theme]}])
+            pg.wait_for_selector("#dmap .deck-widget-sun", timeout=5000)
+            pg.evaluate(send, ["deck_set_widgets", {"widgets": [{**theme, "themeMode": "light"}]}])
+            pg.evaluate(send, ["deck_set_dark_mode", {"dark": True}])
+            pg.wait_for_function("() => window.__deckgl_instances.dmap.dark", timeout=5000)
+            assert pg.locator("#dmap .deck-widget-sun").count() == 1

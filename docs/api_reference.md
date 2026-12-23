@@ -451,7 +451,7 @@ Export the map as a **standalone HTML file** that works without Shiny.  The file
 | `path` | `None` | File path to write.  If `None`, returns the HTML string without writing. |
 | `effects` | `None` | Optional effects to embed. |
 | `title` | `"shiny_deckgl Map"` | HTML `<title>`. |
-| `session` | `None` | Use the settings this session changed at run time (style, tooltip, controller, gestures, widget themes).  Controls changed at run time are not exported. |
+| `session` | `None` | Use the settings this session changed at run time (style, tooltip, controller, gestures, controls, widget themes). |
 | `widgets`, `views` | `None` | Optional widgets and views to embed, as for `update()`. |
 
 ```python

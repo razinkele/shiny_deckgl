@@ -75,3 +75,19 @@ def test_legend_text_is_readable(tmp_path, dark, collapsed):
         got = pg.evaluate(_CONTRAST)
         assert {"deck-legend-title", "deck-legend-arrow", "deck-legend-label"} <= set(got)
         assert min(got.values()) >= 4.5, got
+
+
+def test_export_has_the_controls_added_at_run_time(tmp_path):
+    session, w = _FakeSession(), _widget()
+    asyncio.run(w.add_control(session, "scale", "bottom-left"))
+    with _open(tmp_path, w, session=session) as pg:
+        pg.wait_for_selector("#m .maplibregl-ctrl-scale", state="attached", timeout=5000)
+        assert pg.locator("#m .maplibregl-ctrl-zoom-in").count() == 1
+
+
+def test_exported_default_navigation_still_gives_way_to_a_zoom_widget(tmp_path):
+    session, w = _FakeSession(), _widget()
+    asyncio.run(w.add_control(session, "scale", "bottom-left"))
+    with _open(tmp_path, w, session=session, widgets=[zoom_widget()]) as pg:
+        pg.wait_for_selector("#m .deck-widget-zoom", timeout=10000)
+        assert pg.evaluate("() => Object.keys(window.__deckgl_instances.m.controls)") == ["scale"]

@@ -569,8 +569,11 @@ class MapWidget:
         # Absent means "our default": the client then drops the navigation
         # control when a zoom/compass widget takes its place. Controls the app
         # chose, [] included, are always written.
-        if not self._has_default_controls():
-            attrs["data_controls"] = json.dumps(self.controls)
+        controls = self._recall(session, "controls")
+        if not self._has_default_controls(session):
+            attrs["data_controls"] = json.dumps(controls)
+            if self._navigation_is_default(session):
+                attrs["data_implicit_navigation"] = "true"
         # Deck-level props (v0.7.0)
         if self.picking_radius != 0:
             attrs["data_picking_radius"] = str(self.picking_radius)
@@ -937,9 +940,25 @@ class MapWidget:
         if dark and not self.follow_dark_mode:
             await self.set_dark_mode(session, True)
 
-    def _has_default_controls(self) -> bool:
+    def _has_default_controls(self, session: Session | None = None) -> bool:
         """Whether the controls are still the ones ``controls=None`` gives."""
-        return self._default_controls and self.controls == list(_DEFAULT_CONTROLS)
+        return (self._recall(session, "_default_controls")
+                and self._recall(session, "controls") == list(_DEFAULT_CONTROLS))
+
+    def _navigation_is_default(self, session: Session | None = None) -> bool:
+        """Whether the navigation control is our default among other controls.
+
+        Such a control still gives way to a zoom or compass widget.
+        """
+        return (self._recall(session, "_default_controls")
+                and _DEFAULT_CONTROLS[0] in self._recall(session, "controls"))
+
+    def _record_control(self, session: Session, control_type: str, spec: dict | None) -> None:
+        """Keep this session's controls as the client does: one of each type."""
+        kept = [c for c in self._recall(session, "controls") if c.get("type") != control_type]
+        self._remember(session, "controls", kept + ([spec] if spec else []))
+        if control_type == "navigation":
+            self._remember(session, "_default_controls", False)     # now the app's choice
 
     # -- RPC: ask the browser and await its answer (v1.13.0) ------------------
     # Python sends deck_request {id, requestId, method, params}; the runtime
@@ -1667,6 +1686,9 @@ class MapWidget:
         """
         _validate_choice(control_type, CONTROL_TYPES, "control type", _CONTROL_TYPES_SORTED)
         _validate_choice(position, CONTROL_POSITIONS, "position", _CONTROL_POSITIONS_SORTED)
+        self._record_control(session, control_type, {
+            "type": control_type, "position": position, "options": options or {},
+        })
         await session.send_custom_message("deck_add_control", {
             "id": self.id,
             "controlType": control_type,
@@ -1688,6 +1710,7 @@ class MapWidget:
         control_type
             The control type string to remove (e.g. ``"scale"``).
         """
+        self._record_control(session, control_type, None)
         await session.send_custom_message("deck_remove_control", {
             "id": self.id,
             "controlType": control_type,
@@ -1733,6 +1756,8 @@ class MapWidget:
                 "position": pos,
                 "options": ctrl.get("options", {}),
             })
+        self._remember(session, "controls", payload_controls)
+        self._remember(session, "_default_controls", False)
         await session.send_custom_message("deck_set_controls", {
             "id": self.id,
             "controls": payload_controls,
@@ -2882,8 +2907,8 @@ class MapWidget:
         effects
             Optional list of effects dicts.
         session
-            When given, use the style and tooltip this session set with
-            :meth:`set_style` / :meth:`update_tooltip`.
+            When given, use the settings this session changed at run time
+            (style, tooltip, controller, gestures, controls, widget themes).
         widgets, views
             Optional lists of widget and view dicts, as for :meth:`update`.
 
@@ -2907,7 +2932,10 @@ class MapWidget:
             spec["mapboxApiKey"] = self.mapbox_api_key
         # Always written: [] (no controls) must not come back as the default,
         # and null (our default) must not come back as the app's own choice.
-        spec["controls"] = None if self._has_default_controls() else self.controls
+        spec["controls"] = (None if self._has_default_controls(session)
+                            else self._recall(session, "controls"))
+        if spec["controls"] is not None and self._navigation_is_default(session):
+            spec["implicitNavigation"] = True
         # Other settings only when they differ from the constructor default.
         for key, attr, default in _JSON_WIDGET_SETTINGS:
             value = self._recall(session, attr)
@@ -2948,6 +2976,7 @@ class MapWidget:
             controls=spec.get("controls"),
             **{attr: spec[key] for key, attr, _ in _JSON_WIDGET_SETTINGS if key in spec},
         )
+        widget._default_controls = widget._default_controls or bool(spec.get("implicitNavigation"))
         layers = spec.get("layers", [])
         return widget, layers
 
@@ -2980,8 +3009,7 @@ class MapWidget:
             HTML ``<title>`` content.
         session
             When given, use the settings this session changed at run time
-            (style, tooltip, controller, gestures, widget themes). Controls
-            changed at run time are not exported; pass them to the constructor.
+            (style, tooltip, controller, gestures, controls, widget themes).
         widgets, views
             Optional lists of widget and view dicts, as for :meth:`update`.
 

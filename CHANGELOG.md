@@ -9,6 +9,8 @@ and version numbers use [Semantic Versioning](https://semver.org/).
 
 ### Fixed
 
+- **Exports keep the controls changed at run time.** `to_html()` and `to_json()` with `session=`
+  follow `add_control()`, `remove_control()` and `set_controls()`.
 - **A layer legend's title is readable in dark mode.** It was dark grey on a dark bar.
 
 ---

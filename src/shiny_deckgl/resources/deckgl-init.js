@@ -1311,7 +1311,7 @@
       dark: startDark,
       controls: initialControls,
       // true when the navigation control is our default, not the app's choice
-      _implicitNavigation: el.dataset.controls === undefined,
+      _implicitNavigation: el.dataset.controls === undefined || el.dataset.implicitNavigation === 'true',
       nativeLayers: {},        // tracks native MapLibre layers added via add_maplibre_layer
       _legendAutoTargets: legendAutoTargets,  // live default targets for legend controls
       // TripsLayer animation state (v0.9.0)

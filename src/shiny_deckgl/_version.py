@@ -1,4 +1,4 @@
-__version__ = "1.17.3"
+__version__ = "1.18.0"
 
 
 def python_version() -> str:

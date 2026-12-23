@@ -291,7 +291,7 @@ Each `MapWidget` exposes reactive Shiny inputs automatically:
 | `has_image_input_id` | `"{id}_has_image"` | `has_image()` check completes | `{imageId, exists}` |
 | `widget_event_input_id` | `"{id}_widget_event"` | A deck.gl widget changes state | `{id, widget, event, value}` |
 | `legend_visibility_input_id` | `"{id}_legend_visibility"` | User ticks a layer in a layer legend | `{layer_id, visible}` |
-| `dark_mode_input_id` | `"{id}_dark_mode"` | The map switches between light and dark | `{dark, style}` |
+| `dark_mode_input_id` | `"{id}_dark_mode"` | The map switches between light and dark, or starts on a dark page (unless `follow_dark_mode=False`) | `{dark, style}` |
 | `reconnected_input_id` | `"{id}_reconnected"` | The session reconnects, or the map is rebuilt after losing its WebGL context | `{count}`, plus `reason` in some cases |
 
 ### `ui()`
@@ -412,11 +412,21 @@ await widget.update_tooltip(session, None)
 ### `to_json()` / `from_json()`
 
 ```python
-json_str = widget.to_json(layers, effects=None)       # -> str
+json_str = widget.to_json(layers, effects=None, session=None, widgets=None, views=None)  # -> str
 widget2, layers2 = MapWidget.from_json(json_str)       # -> (MapWidget, list[dict])
 ```
 
 Serialise/deserialise the full map specification (view state, style, tooltip, layers, effects) to/from a JSON string.  Useful for saving map snapshots or transferring specs between sessions.
+
+`from_json()` returns the widget and the layers.  Effects, widgets and views belong to an update, so read them from the spec:
+
+```python
+import json
+
+spec = json.loads(json_str)
+await widget2.update(session, layers2, effects=spec.get("effects"),
+                     widgets=spec.get("widgets"), views=spec.get("views"))
+```
 
 ### `to_html()`
 
@@ -426,6 +436,10 @@ html_str = widget.to_html(
     path: str | Path | None = None,
     effects: list[dict] | None = None,
     title: str = "shiny_deckgl Map",
+    session: Session | None = None,
+    *,
+    widgets: list[dict] | None = None,
+    views: list[dict] | None = None,
 ) -> str
 ```
 
@@ -437,6 +451,8 @@ Export the map as a **standalone HTML file** that works without Shiny.  The file
 | `path` | `None` | File path to write.  If `None`, returns the HTML string without writing. |
 | `effects` | `None` | Optional effects to embed. |
 | `title` | `"shiny_deckgl Map"` | HTML `<title>`. |
+| `session` | `None` | Use the settings this session changed at run time (style, tooltip, controller, gestures, widget themes).  Controls changed at run time are not exported. |
+| `widgets`, `views` | `None` | Optional widgets and views to embed, as for `update()`. |
 
 ```python
 html = map_widget.to_html(

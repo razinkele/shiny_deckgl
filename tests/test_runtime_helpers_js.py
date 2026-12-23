@@ -107,6 +107,16 @@ class TestDropImplicitNavigation:
         """)
         assert got == [False, True]
 
+    def test_recorded_specs_follow_so_add_control_does_not_bring_it_back(self):
+        got = _js(["syncImplicitNavigation"], self._INST.replace("IMPL", "true").replace("control: 'NAV'", "control: 'NAV', position: 'top-right'") + """
+            inst._controlSpecs = [{type: 'navigation'}, {type: 'scale'}];
+            syncImplicitNavigation(inst, [{'@@widgetClass': 'ZoomWidget'}]);
+            var gone = inst._controlSpecs.map(function (c) { return c.type; });
+            syncImplicitNavigation(inst, []);
+            return [gone, inst._controlSpecs.map(function (c) { return c.type; })];
+        """)
+        assert got == [["scale"], ["scale", "navigation"]]
+
     def test_no_widgets_or_no_control_is_a_noop(self):
         got = _js(["syncImplicitNavigation"], """
             var inst = { _implicitNavigation: true, map: fakeMap(), controls: {} };

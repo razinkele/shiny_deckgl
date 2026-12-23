@@ -689,6 +689,10 @@
       try { instance.map.removeControl(nav.control); } catch (e) { /* already gone */ }
       delete instance.controls.navigation;
       instance._droppedNavigation = nav;
+      // Else the next add_control()/remove_control() would bring it back.
+      if (instance._controlSpecs) {
+        instance._controlSpecs = instance._controlSpecs.filter(function (c) { return c && c.type !== 'navigation'; });
+      }
       return true;
     }
     if (!replaces && !nav && instance._droppedNavigation) {
@@ -696,6 +700,9 @@
       instance._droppedNavigation = null;
       instance.map.addControl(nav.control, nav.position);
       instance.controls.navigation = nav;
+      if (instance._controlSpecs) {
+        instance._controlSpecs = instance._controlSpecs.concat([{ type: 'navigation', position: nav.position }]);
+      }
       return true;
     }
     return false;
@@ -725,6 +732,15 @@
     };
     if (style && typeof style === 'object') done();
     else instance.map.once('styledata', done);
+  }
+
+  // Record a run-time setting in the element's data-* attributes, which the
+  // rebuild after a WebGL context loss reads again. null removes it.
+  function rememberInDataset(instance, key, value) {
+    var ds = instance.el && instance.el.dataset;
+    if (!ds) return;
+    if (value === null || value === undefined) delete ds[key];
+    else ds[key] = JSON.stringify(value);
   }
 
   function applyController(map, value) {
@@ -1084,8 +1100,7 @@
     const darkStyle = el.dataset.darkStyle || null;
     const widgetTheme = parseThemeAttr(el.dataset.widgetTheme);
     const darkWidgetTheme = parseThemeAttr(el.dataset.darkWidgetTheme);
-    const startDark = !!darkStyle && el.dataset.followDarkMode !== 'false' &&
-      document.documentElement.getAttribute('data-bs-theme') === 'dark';
+    const startDark = !!darkStyle && startsDark(el);
     const startStyle = startDark ? darkStyle : mapStyle;
     if (startDark) el.classList.toggle('deckgl-dark', true);
 
@@ -1303,6 +1318,9 @@
       tripsAnimation: null     // see startTripsAnimation()
     };
     watchBootstrapTheme(mapInstances[mapId], mapId);
+    // The observer only sees changes: on a page that is dark already, turn the
+    // widgets dark and tell the server (the style is on the map by now).
+    if (startsDark(el)) applyDarkMode(mapInstances[mapId], mapId, true);
     // A legend among the constructor's controls: apply the full list again
     // once the plugin is in (the controls already added are kept).
     if (legendPending) applyControls(mapInstances[mapId], controlsConfig);
@@ -1426,6 +1444,7 @@
       specs: instance.lastDeckSpecs || {},
       style: instance.currentStyle,
       dark: !!instance.dark,
+      controls: currentControlSpecs(instance),
       camera: null
     };
     try {
@@ -1439,8 +1458,18 @@
     if (!fresh) return false;
     fresh._rebuilds = (instance._rebuilds || 0) + 1;
     if (state.camera) { try { fresh.map.jumpTo(state.camera); } catch (e) { /* ignore */ } }
+    // The styles set_style() chose for each mode, before anything applies one.
+    fresh.lightStyle = instance.lightStyle;
+    fresh.darkStyle = instance.darkStyle;
     if (state.style && state.style !== fresh.currentStyle) applyStyle(fresh, state.style, false);
-    if (state.dark) applyDarkMode(fresh, mapId, true);
+    if (state.dark || fresh.dark) applyDarkMode(fresh, mapId, state.dark);
+    // Controls at once, as at start-up: the widgets replayed below decide
+    // about the default navigation control, so it has to be there again.
+    fresh._implicitNavigation = instance._implicitNavigation;
+    if (instance._implicitNavigation && instance._droppedNavigation) {
+      state.controls.unshift({ type: 'navigation', position: instance._droppedNavigation.position });
+    }
+    applyControls(fresh, state.controls);
     onDeckUpdate(Object.assign({ id: mapId, layers: state.layers }, state.specs));
     _reconnectCount++;
     Shiny.setInputValue(mapId + '_reconnected',
@@ -3027,7 +3056,9 @@
       }
       runNow(payload);
     }
-    _handlerFns[name] = fn;
+    // The replay goes through runFn too: a queued patch must also wait for the
+    // fetched update queued before it.
+    _handlerFns[name] = runFn;
     Shiny.addCustomMessageHandler(name, function (payload) {
       if (!payload || !payload.id) { runFn(payload); return; }
       // If map is already initialised, run immediately
@@ -3326,7 +3357,7 @@
     const vs = payload.viewState || {};
     const opts = {
       center: [vs.longitude != null ? vs.longitude : 0, vs.latitude != null ? vs.latitude : 0],
-      duration: payload.duration || 1000
+      duration: payload.duration != null ? payload.duration : 1000
     };
     if (vs.zoom != null) opts.zoom = vs.zoom;
     if (vs.pitch != null) opts.pitch = vs.pitch;
@@ -3342,6 +3373,7 @@
     const instance = mapInstances[payload.id];
     if (!instance) return;
     applyController(instance.map, payload.controller);
+    rememberInDataset(instance, 'controller', payload.controller);
   });
 
   // -----------------------------------------------------------------------
@@ -3352,6 +3384,7 @@
     const instance = mapInstances[payload.id];
     if (!instance) return;
     const map = instance.map;
+    rememberInDataset(instance, 'cooperativeGestures', payload.enabled ? true : null);
     if (payload.enabled) {
       if (map.cooperativeGestures) {
         map.cooperativeGestures.enable();
@@ -3510,8 +3543,13 @@
     // dark style while the map is dark (and has one), else the light style.
     // Otherwise leaving dark mode restored the style the map started with,
     // undoing set_style() (with or without a dark_style).
-    if (instance.dark && instance.darkStyle) instance.darkStyle = payload.style;
+    // A bookmark names the mode itself (forDark): then the style shows only
+    // while the map is in that mode.
+    var inDark = !!(instance.dark && instance.darkStyle);
+    var forDark = payload.forDark === undefined ? inDark : !!payload.forDark;
+    if (forDark) instance.darkStyle = payload.style;
     else instance.lightStyle = payload.style;
+    if (forDark !== inDark) return;
     applyStyle(instance, payload.style, !!payload.diff);
   });
 
@@ -3591,17 +3629,15 @@
     if (!instance) return;
     instance.widgetTheme = payload.theme || null;
     instance.darkWidgetTheme = payload.darkTheme || null;
-    // A WebGL context-loss rebuild re-reads the element's data-* attributes:
-    // record the runtime themes there so they survive it.
-    if (instance.el && instance.el.dataset) {
-      var ds = instance.el.dataset;
-      if (instance.widgetTheme) ds.widgetTheme = JSON.stringify(instance.widgetTheme);
-      else delete ds.widgetTheme;
-      if (instance.darkWidgetTheme) ds.darkWidgetTheme = JSON.stringify(instance.darkWidgetTheme);
-      else delete ds.darkWidgetTheme;
-    }
+    rememberInDataset(instance, 'widgetTheme', instance.widgetTheme);
+    rememberInDataset(instance, 'darkWidgetTheme', instance.darkWidgetTheme);
     applyWidgetTheme(instance);
   });
+
+  function startsDark(el) {
+    return el.dataset.followDarkMode !== 'false' &&
+      document.documentElement.getAttribute('data-bs-theme') === 'dark';
+  }
 
   // Follow data-bs-theme on <html> (ui.input_dark_mode, or a fixed theme)
   // unless data-follow-dark-mode="false". Returns the observer, or null.
@@ -4519,20 +4555,20 @@
       const data = payload.data;
       const opts = payload.options || {};
 
-      // Defaults
-      const clusterRadius = opts.clusterRadius || 50;
-      const clusterMaxZoom = opts.clusterMaxZoom || 14;
+      // Defaults (?? for the numbers: 0 is a choice)
+      const clusterRadius = opts.clusterRadius ?? 50;
+      const clusterMaxZoom = opts.clusterMaxZoom ?? 14;
 
       const clusterColor = opts.clusterColor || "#51bbd6";
       const clusterStrokeColor = opts.clusterStrokeColor || "#ffffff";
-      const clusterStrokeWidth = opts.clusterStrokeWidth || 1;
+      const clusterStrokeWidth = opts.clusterStrokeWidth ?? 1;
       const clusterTextColor = opts.clusterTextColor || "#ffffff";
-      const clusterTextSize = opts.clusterTextSize || 12;
+      const clusterTextSize = opts.clusterTextSize ?? 12;
 
       const pointColor = opts.pointColor || "#11b4da";
-      const pointRadius = opts.pointRadius || 5;
+      const pointRadius = opts.pointRadius ?? 5;
       const pointStrokeColor = opts.pointStrokeColor || "#ffffff";
-      const pointStrokeWidth = opts.pointStrokeWidth || 1;
+      const pointStrokeWidth = opts.pointStrokeWidth ?? 1;
 
       // Size steps: [count, radius] pairs for interpolation
       const sizeSteps = opts.sizeSteps || [
@@ -4757,6 +4793,7 @@
     // onHover reads tooltipConfig from the instance at hover time,
     // so updating here is sufficient — no layer rebuild needed.
     instance.tooltipConfig = payload.tooltip || null;
+    rememberInDataset(instance, 'tooltip', instance.tooltipConfig);
   });
 
   // -----------------------------------------------------------------------
@@ -4855,6 +4892,9 @@
   window.__deckgl_initMap = initMap;
   window.__deckgl_buildDeckLayers = buildDeckLayers;
   window.__deckgl_buildEffects = buildEffects;
+  window.__deckgl_buildViews = buildViews;
+  window.__deckgl_buildWidgets = buildWidgets;
+  window.__deckgl_syncImplicitNavigation = syncImplicitNavigation;
   window.__deckgl_preloadEffects = preloadPostProcessModules;
   window.__deckgl_applyWidgetTheme = applyWidgetTheme;
   window.__deckgl_resolveWidgetClass = resolveWidgetClass;

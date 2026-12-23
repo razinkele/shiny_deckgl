@@ -291,7 +291,7 @@ Each `MapWidget` exposes reactive Shiny inputs automatically:
 | `has_image_input_id` | `"{id}_has_image"` | `has_image()` check completes | `{imageId, exists}` |
 | `widget_event_input_id` | `"{id}_widget_event"` | A deck.gl widget changes state | `{id, widget, event, value}` |
 | `legend_visibility_input_id` | `"{id}_legend_visibility"` | User ticks a layer in a layer legend | `{layer_id, visible}` |
-| `dark_mode_input_id` | `"{id}_dark_mode"` | The map switches between light and dark, or starts on a dark page | `{dark, style}` |
+| `dark_mode_input_id` | `"{id}_dark_mode"` | The map switches between light and dark, or starts on a dark page (unless `follow_dark_mode=False`) | `{dark, style}` |
 | `reconnected_input_id` | `"{id}_reconnected"` | The session reconnects, or the map is rebuilt after losing its WebGL context | `{count}`, plus `reason` in some cases |
 
 ### `ui()`
@@ -421,6 +421,8 @@ Serialise/deserialise the full map specification (view state, style, tooltip, la
 `from_json()` returns the widget and the layers.  Effects, widgets and views belong to an update, so read them from the spec:
 
 ```python
+import json
+
 spec = json.loads(json_str)
 await widget2.update(session, layers2, effects=spec.get("effects"),
                      widgets=spec.get("widgets"), views=spec.get("views"))

@@ -14,7 +14,8 @@ and version numbers use [Semantic Versioning](https://semver.org/).
 
 ### Changed
 
-- `dark_mode_input_id` is also set once at start-up when the page is dark already.
+- `dark_mode_input_id` is also set once at start-up when the page is dark already
+  (unless `follow_dark_mode=False`).
 
 ### Fixed
 
@@ -31,7 +32,8 @@ and version numbers use [Semantic Versioning](https://semver.org/).
 - On a page that starts dark, a map without `dark_style=` now gets dark widgets at once.
 - `ease_to(duration=0)` jumps instead of animating for a second, and
   `add_cluster_layer()` accepts `0` for its numeric options.
-- `to_html()` and `to_json()` use the widget themes set with `set_widget_theme()`.
+- `to_html()` and `to_json()` use the widget themes set with `set_widget_theme()`, and
+  `to_html()` shows the dark one when the session is dark.
 - `add_control()` and `remove_control()` no longer bring back the default navigation control
   that a zoom or compass widget had replaced.
 

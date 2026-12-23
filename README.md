@@ -129,10 +129,10 @@ browser, all without Java dependencies.
 
 ### v1.18 — State That Stays
 
-| Feature | Description |
-|---|---|
+| Capability | Details |
+| --- | --- |
 | **Exports** | `to_html()` and `to_json()` take `widgets=` and `views=`; a layer legend works in the exported page. |
-| **Dark mode** | `current_style()`, exports and bookmarks follow a switch the browser makes itself; bookmarks keep the light and the dark style apart. `dark_mode_input_id` is also set at start-up on a dark page. |
+| **Dark mode** | `current_style()`, exports and bookmarks follow a switch the browser makes itself; bookmarks keep the light and the dark style apart. `dark_mode_input_id` is also set at start-up on a dark page (unless `follow_dark_mode=False`). |
 | **Recovery** | A map rebuilt after a lost WebGL context keeps its tooltip, controller, gestures, controls and styles. |
 | **Large updates** | A `partial_update()` right behind an `update()` sent over HTTP is no longer lost when the map libraries load slowly. |
 

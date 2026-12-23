@@ -208,3 +208,39 @@ def test_patch_survives_when_the_map_libraries_load_late():
                           before_load=lambda pg: pg.route(re.compile(r"maplibre-gl.*js$"), _hold)) as pg:
             pg.wait_for_function(f"() => (({layer})().data || []).length === 200000", timeout=60000)
             pg.wait_for_function(f"() => ({layer})().getRadius === 999", timeout=5000)
+
+
+def test_html_export_survives_context_loss(tmp_path):
+    from shiny_deckgl import MapWidget, map_view, scatterplot_layer, zoom_widget
+    out = tmp_path / "export.html"
+    MapWidget("xmap", view_state={"longitude": 21.1, "latitude": 55.7, "zoom": 6}).to_html(
+        [scatterplot_layer("pts", [[21.1, 55.7]], getPosition="@@d")], path=out,
+        widgets=[zoom_widget()], views=[map_view(id="mapbox")])
+    with browser_page(out.as_uri(), "#xmap .deck-widget-zoom") as pg:
+        pg.evaluate(_LOSE, "xmap")
+        pg.wait_for_function("() => (window.__deckgl_instances.xmap || {})._rebuilds === 1", timeout=20000)
+        pg.wait_for_selector("#xmap .deck-widget-zoom", timeout=10000)
+        props = pg.evaluate("() => { const p = window.__deckgl_instances.xmap.overlay._deck.props;"
+                            " return [p.layers.length, [].concat(p.views).map(v => v.id).includes('mapbox')]; }")
+        assert props == [1, True]
+
+
+def test_html_export_of_a_dark_session_is_dark(tmp_path):
+    import asyncio
+
+    from conftest import _FakeSession
+
+    from shiny_deckgl import MapWidget, zoom_widget
+    w = MapWidget("xmap", view_state={"longitude": 21.1, "latitude": 55.7, "zoom": 6}, follow_dark_mode=False)
+    session, out = _FakeSession(), tmp_path / "export.html"
+
+    async def _go_dark():
+        await w.set_widget_theme(session, {"--button-background": "rgb(1, 1, 1)"}, {"--button-background": "rgb(2, 2, 2)"})
+        await w.set_dark_mode(session, True)
+    asyncio.run(_go_dark())
+    w.to_html([], path=out, widgets=[zoom_widget()], session=session)
+    with browser_page(out.as_uri(), "#xmap .deck-widget-zoom") as pg:
+        pg.wait_for_timeout(500)
+        assert pg.evaluate("() => getComputedStyle(document.querySelector('#xmap .deck-widget-container'))"
+                           ".getPropertyValue('--button-background').trim()") == "rgb(2, 2, 2)"
+        assert pg.evaluate("() => document.getElementById('xmap').classList.contains('deckgl-dark')")

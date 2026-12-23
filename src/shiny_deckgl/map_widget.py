@@ -501,7 +501,8 @@ class MapWidget:
     def dark_mode_input_id(self) -> str:
         """Shiny input set when the map switches between light and dark.
 
-        Also set once at start-up on a page that is dark already.
+        Also set once at start-up on a page that is dark already, unless
+        ``follow_dark_mode=False``.
 
         Value: ``{"dark": bool, "style": str | None}`` -- the style now in
         force, so an app that added native layers can re-add them (a style
@@ -3006,6 +3007,8 @@ class MapWidget:
 
         layers_json, effects_json = _embed(layers), _embed(effects or [])
         widgets_json, views_json = _embed(widgets or None), _embed(views or None)
+        self._sync_dark_mode(session)
+        dark_json = _embed(bool(self._session_value(session, "_dark", False)))
 
         html = f"""<!DOCTYPE html>
 <html lang="en">
@@ -3059,7 +3062,16 @@ if (typeof Shiny === 'undefined') {{
 
   Object.keys(instances).forEach(function(mapId) {{
     var inst = instances[mapId];
-    inst.lastLayers = layersData;   // what a layer legend lists
+    // Recorded for the layer legend and for a rebuild after WebGL context loss.
+    inst.lastLayers = layersData;
+    inst.lastDeckSpecs = {{ effects: effectsData }};
+    if (widgetsData) inst.lastDeckSpecs.widgets = widgetsData;
+    if (viewsData) inst.lastDeckSpecs.views = viewsData;
+    if ({dark_json}) {{   // the exporting session was dark; its style is on the map already
+      inst.dark = true;
+      if (inst.darkStyle) inst.darkStyle = inst.currentStyle;
+      inst.el.classList.add('deckgl-dark');
+    }}
     var deckLayers = buildDeckLayers(
       cloneLayersData(layersData), mapId
     );

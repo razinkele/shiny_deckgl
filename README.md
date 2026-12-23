@@ -135,6 +135,8 @@ browser, all without Java dependencies.
 | **Widget ids** | Widgets given no `id` are numbered (`icon`, `icon-2`, ...), so several of one class all appear. The default ids of toggle, popup and scrollbar widgets changed; see the changelog if you read `widget_event["id"]`. |
 | **Drawing** | Works while the map is still loading; clicks made before the last tile arrived used to be lost (1.17.2). |
 | **Layer legends** | Several `layer_legend_widget()`s on one map all appear (1.17.1) and stay in step (1.17.2). |
+| **Shiny modules** | `get_view_state()`, `get_image()` and the other map queries work inside modules (1.17.3). |
+| **Widgets** | `reset_view_widget()`, `context_menu_widget()` and `info_widget(text="{name}")` now work on a map (1.17.3). |
 
 ### v1.16 — Widget Themes & MapLibre 6 Exports
 

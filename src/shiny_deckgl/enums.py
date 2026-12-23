@@ -150,7 +150,11 @@ class CoordinateSystem(str, Enum):
 # ---------------------------------------------------------------------------
 
 class DrawMode(str, Enum):
-    """Mapbox Draw mode identifiers."""
+    """Mapbox Draw mode identifiers.
+
+    ``DRAW_RECTANGLE``, ``DRAW_CIRCLE`` and ``STATIC`` are not part of the
+    bundled mapbox-gl-draw: they need a custom mode of that name.
+    """
     SIMPLE_SELECT = "simple_select"
     DIRECT_SELECT = "direct_select"
     DRAW_POINT = "draw_point"

@@ -108,10 +108,15 @@ def mask_extension() -> Extension:
 
 
 def clip_extension() -> Extension:
-    """``ClipExtension`` — clip layer rendering to the current view bounds.
+    """``ClipExtension`` — clip layer rendering to a rectangle.
 
-    Useful for layers whose data extends far beyond the viewport
-    (e.g. large GeoJSON polygons) to improve rendering performance.
+    Layer props enabled:
+
+    * ``clipBounds`` — ``[left, bottom, right, top]`` in the layer's
+      coordinates (``[west, south, east, north]``). Without it nothing is
+      clipped: the client skips the extension with a console warning.
+    * ``clipByInstance`` — if True, keep or drop whole objects by their
+      anchor instead of cutting them at the edge
     """
     return "ClipExtension"
 

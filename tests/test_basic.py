@@ -2670,6 +2670,19 @@ class TestMapWidgetUiExtended:
         html = str(tag)
         assert 'data-controls="[]"' in html
 
+    def test_default_controls_are_left_to_the_client(self):
+        # The client replaces its default navigation control by a zoom/compass
+        # widget, and knows it is the default only by the missing attribute.
+        assert "data-controls" not in str(MapWidget("uid6").ui())
+
+    def test_chosen_or_changed_controls_are_written(self):
+        nav = [{"type": "navigation", "position": "top-right"}]
+        assert "data-controls" in str(MapWidget("uid7", controls=nav).ui())
+        w = MapWidget("uid8")
+        w.controls.append({"type": "scale", "position": "bottom-left"})
+        assert "data-controls" in str(w.ui())
+        assert MapWidget("uid9").controls == nav      # defaults not shared
+
 
 class TestSetSourceDataExtended:
     """Extended set_source_data tests."""
@@ -4041,14 +4054,23 @@ class TestContextMenuWidget:
 
     def test_extra_kwargs(self):
         w = context_menu_widget(items=[{"label": "Delete"}])
-        assert w["items"] == [{"label": "Delete"}]
+        assert w["menuItems"] == [{"value": "Delete", "label": "Delete"}]
+        assert "items" not in w
+
+    def test_item_forms(self):
+        w = context_menu_widget(["Copy", {"label": "Zoom", "value": "z"}, {"label": "Title", "value": None}])
+        assert w["menuItems"] == ["Copy", {"label": "Zoom", "value": "z"}, {"label": "Title", "value": None}]
+
+    def test_native_prop_name(self):
+        assert context_menu_widget(menuItems=[{"label": "A"}])["menuItems"] == [{"value": "A", "label": "A"}]
 
 
 class TestInfoWidget:
     def test_class_and_placement(self):
         w = info_widget()
         assert w["@@widgetClass"] == "_InfoWidget"
-        assert w["placement"] == "top-left"
+        assert w["placement"] == "top"
+        assert "text" not in w and "html" not in w
 
     def test_custom_placement(self):
         w = info_widget(placement="bottom-right")
@@ -5841,7 +5863,7 @@ _PLACED_WIDGETS = [
     ("screenshot_widget", screenshot_widget, "ScreenshotWidget", "top-right"),
     ("timeline_widget", timeline_widget, "_TimelineWidget", "bottom-left"),
     ("geocoder_widget", geocoder_widget, "_GeocoderWidget", "top-left"),
-    ("info_widget", info_widget, "_InfoWidget", "top-left"),
+    ("info_widget", info_widget, "_InfoWidget", "top"),
     ("stats_widget", stats_widget, "_StatsWidget", "top-left"),
 ]
 
@@ -5993,7 +6015,8 @@ class TestNoPlacementWidgetsComprehensive:
     @pytest.mark.parametrize("name,fn,cls", _NO_PLACEMENT_WIDGETS)
     def test_list_kwarg(self, name, fn, cls):
         w = fn(items=[{"label": "A"}, {"label": "B"}])
-        assert len(w["items"]) == 2
+        key = "menuItems" if cls == "_ContextMenuWidget" else "items"
+        assert len(w[key]) == 2
 
     @pytest.mark.parametrize("name,fn,cls", _NO_PLACEMENT_WIDGETS)
     def test_dict_kwarg(self, name, fn, cls):
@@ -6143,12 +6166,12 @@ class TestContextMenuWidgetRealistic:
             {"label": "Reset view", "separator": True},
         ]
         w = context_menu_widget(items=items)
-        assert len(w["items"]) == 3
-        assert w["items"][2]["separator"] is True
+        assert len(w["menuItems"]) == 3
+        assert w["menuItems"][2]["separator"] is True
 
     def test_empty_items(self):
         w = context_menu_widget(items=[])
-        assert w["items"] == []
+        assert w["menuItems"] == []
 
 
 class TestInfoWidgetRealistic:
@@ -6162,8 +6185,8 @@ class TestInfoWidgetRealistic:
         assert w["mode"] == "hover"
 
     def test_html_template(self):
-        w = info_widget(text="<b>{name}</b><br/>depth: {depth} m")
-        assert "<b>{name}</b>" in w["text"]
+        w = info_widget(html="<b>{name}</b><br/>depth: {depth} m")
+        assert "<b>{name}</b>" in w["html"]
 
 
 class TestSplitterWidgetRealistic:
@@ -6392,7 +6415,7 @@ class TestWidgetJsonRoundTrip:
         assert len(restored) == 6
         assert restored[0]["@@widgetClass"] == "ZoomWidget"
         assert restored[1]["label"] == "Loading..."
-        assert restored[2]["items"][0]["label"] == "Copy"
+        assert restored[2]["menuItems"][0]["label"] == "Copy"
         assert restored[3]["placement"] == "bottom-right"
 
 
@@ -6615,7 +6638,7 @@ class TestLayerWidgetCombined:
         p = fake.messages[0][1]
         assert p["layers"][0]["type"] == "PolygonLayer"
         cm = p["widgets"][0]
-        assert len(cm["items"]) == 2
+        assert len(cm["menuItems"]) == 2
 
     def test_grid_layer_with_gimbal(self):
         """GridLayer with a GimbalWidget for 3-D orientation."""

@@ -288,6 +288,10 @@ Each `MapWidget` exposes reactive Shiny inputs automatically:
 | `draw_mode_input_id` | `"{id}_draw_mode"` | Drawing mode changes | Mode string (e.g. `"draw_polygon"`) |
 | `export_result_input_id` | `"{id}_export_result"` | Map screenshot is ready | `{requestId, dataUrl, width, height}` |
 | `has_image_input_id` | `"{id}_has_image"` | `has_image()` check completes | `{imageId, exists}` |
+| `widget_event_input_id` | `"{id}_widget_event"` | A deck.gl widget changes state | `{id, widget, event, value}` |
+| `legend_visibility_input_id` | `"{id}_legend_visibility"` | User ticks a layer in a layer legend | `{layer_id, visible}` |
+| `dark_mode_input_id` | `"{id}_dark_mode"` | The map switches between light and dark | `{dark, style}` |
+| `reconnected_input_id` | `"{id}_reconnected"` | The session reconnects, or the map is rebuilt after losing its WebGL context | `{count}`, plus `reason` in some cases |
 
 ### `ui()`
 
@@ -971,7 +975,7 @@ Enable MapboxDraw drawing tools on the map.
 | --- | --- | --- | --- |
 | `modes` | `list \| None` | `["draw_point", "draw_line_string", "draw_polygon"]` | Which drawing modes to enable. |
 | `controls` | `dict \| None` | `None` | Override individual control visibility, e.g. `{"point": True, "polygon": False}`. |
-| `default_mode` | `str` | `"simple_select"` | Initial mode. |
+| `default_mode` | `str` | `"simple_select"` | Initial mode: `"simple_select"`, `"draw_point"`, `"draw_line_string"` or `"draw_polygon"`. `"direct_select"` needs an existing feature, so it warns and starts in `"simple_select"`. |
 
 Drawn features are sent to `input[widget.drawn_features_input_id]()` as a GeoJSON FeatureCollection.
 Mode changes sent to `input[widget.draw_mode_input_id]()`.
@@ -1721,6 +1725,38 @@ speed = anim.speed()
 trail = anim.trail()
 ```
 
+### `timeline_control()` / `timeline_server()`
+
+```python
+timeline_control(id: str, labels: list[str])                             # UI
+tl = timeline_server(id: str, labels: list[str], *, interval_ms=1000)    # server
+```
+
+Play/pause buttons and a step slider for time series. The server part returns
+`tl.index()` and `tl.label()`, the current step. `MONTH_LABELS` holds the twelve
+month names.
+
+### `on_viewport_change()`
+
+```python
+@on_viewport_change(widget, input, session, debounce_ms=300)
+async def layers(bounds, zoom):
+    return [scatterplot_layer("pts", [p for p in points if in_bounds(p, bounds)])]
+```
+
+Calls the function when the camera moves, and sends the layers it returns with
+`widget.update()`. `in_bounds(point, bounds)` tests a dict with `lon`/`lat` or
+`position` against `{"sw": [lon, lat], "ne": [lon, lat]}`.
+
+### `animate_prop()`
+
+```python
+animate_prop(prop: str, speed=1.0, loop=True, range_min=0, range_max=360) -> dict
+```
+
+Pass it as a layer property, e.g. `getAngle=animate_prop("angle", speed=90)`: the
+browser advances the value by `speed` units per second, without the server.
+
 ### Extension Type Alias
 
 ```python
@@ -2144,11 +2180,11 @@ deck.gl coordinate system constants.  Use with the `coordinateSystem` property o
 
 | Attribute | Value | Description |
 | --- | --- | --- |
-| `DEFAULT` | `-1` | Auto-detect based on data. |
-| `LNGLAT` | `1` | Positions as `[longitude, latitude]` (default for most layers). |
-| `METER_OFFSETS` | `2` | Positions in **metres** relative to a `coordinateOrigin`. |
-| `LNGLAT_OFFSETS` | `3` | Positions as `[longitude_offset, latitude_offset]`. |
-| `CARTESIAN` | `0` | Non-geographic pixel/unit coordinates. |
+| `DEFAULT` | `"default"` | Auto-detect based on data. |
+| `LNGLAT` | `"lnglat"` | Positions as `[longitude, latitude]` (default for most layers). |
+| `METER_OFFSETS` | `"meter-offsets"` | Positions in **metres** relative to a `coordinateOrigin`. |
+| `LNGLAT_OFFSETS` | `"lnglat-offsets"` | Positions as `[longitude_offset, latitude_offset]`. |
+| `CARTESIAN` | `"cartesian"` | Non-geographic pixel/unit coordinates. |
 
 ```python
 simple_mesh_layer("mesh", data,
@@ -2643,7 +2679,7 @@ LayerType.GEOJSON        # "GeoJsonLayer"
 LayerType.ARC            # "ArcLayer"
 LayerType.HEATMAP        # "HeatmapLayer"
 LayerType.TRIPS          # "TripsLayer"
-# ... all 22 layer types
+# ... all 33 layer types
 ```
 
 ### ViewType
@@ -2697,11 +2733,10 @@ from shiny_deckgl import Projection, CoordinateSystem
 
 Projection.GLOBE           # "globe"
 Projection.MERCATOR        # "mercator"
-Projection.EQUAL_EARTH     # "equalEarth"
 
-CoordinateSystem.LNGLAT    # "LNGLAT"
-CoordinateSystem.METER     # "METER_OFFSETS"
-CoordinateSystem.CARTESIAN # "CARTESIAN"
+CoordinateSystem.LNGLAT        # "lnglat"
+CoordinateSystem.METER_OFFSETS # "meter-offsets"
+CoordinateSystem.CARTESIAN     # "cartesian"
 ```
 
 ### DrawMode
@@ -2755,7 +2790,7 @@ All helpers return a plain `dict` with a `"@@widgetClass"` key consumed by the J
 | `fullscreen_widget()` | `FullscreenWidget` | `"top-right"` | Toggle fullscreen |
 | `scale_widget()` | `ScaleWidget` | `"bottom-left"` | Distance scale bar |
 | `gimbal_widget()` | `GimbalWidget` | `"top-right"` | 3D camera gimbal control |
-| `reset_view_widget()` | `ResetViewWidget` | `"top-right"` | Reset camera to initial state |
+| `reset_view_widget()` | `ResetViewWidget` | `"top-right"` | Reset camera to the constructor's `view_state` (or `initialViewState=`) |
 | `screenshot_widget()` | `ScreenshotWidget` | `"top-right"` | Take a screenshot |
 | `loading_widget()` | `LoadingWidget` | — | Spinner during layer loading |
 | `timeline_widget()` | `TimelineWidget` | `"bottom-left"` | Time scrubber for animated layers |
@@ -2773,8 +2808,8 @@ All helpers return a plain `dict` with a `"@@widgetClass"` key consumed by the J
 
 | Helper | Class | Default Placement | Description |
 | --- | --- | --- | --- |
-| `context_menu_widget()` | `ContextMenuWidget` | — | Right-click context menu |
-| `info_widget()` | `InfoWidget` | `"top-left"` | Layer hover/pick information |
+| `context_menu_widget(items)` | `ContextMenuWidget` | — (at the pointer) | Right-click menu; the choice arrives as a `menuItemSelected` widget event |
+| `info_widget(*, text=None, html=None)` | `InfoWidget` | `"top"` (side of the feature) | Popup for the hovered feature (`mode="click"`: the clicked one); `{name}` placeholders as in `tooltip` |
 | `splitter_widget(views=None, *, orientation="horizontal", initial_split=None, min_split=None, max_split=None, editable=None)` | `SplitterWidget` | — | Split-screen view divider (deck.gl 9.4 `viewLayout`) |
 | `stats_widget()` | `StatsWidget` | `"top-left"` | GPU/CPU/FPS performance statistics |
 
@@ -3148,6 +3183,11 @@ Six-stop `[R, G, B]` palettes for use with the color functions:
 | `PALETTE_OCEAN` | Dark navy → teal → light aqua |
 | `PALETTE_THERMAL` | Dark blue → green → red |
 | `PALETTE_CHLOROPHYLL` | Light yellow → dark green |
+| `PALETTE_BLUES`, `PALETTE_GREENS`, `PALETTE_REDS` | Single-hue ramps |
+| `PALETTE_YELLOW_RED` | Yellow → red |
+| `PALETTE_BLUE_WHITE` | Blue → white |
+
+Short aliases: `VIRIDIS`, `OCEAN_DEPTH` (= `PALETTE_OCEAN`), `BLUES`, `GREENS`, `REDS`, `YELLOW_RED`, `BLUE_WHITE`.
 
 ### `color_range()`
 
@@ -3336,7 +3376,7 @@ String-based accessor conventions that the JS client resolves into JavaScript fu
 | Syntax | Resolves To | Use Case |
 |---|---|---|
 | `"@@d"` | `d => d` | Identity — pass the whole datum (e.g. `[lon, lat]` arrays). |
-| `"@@d.prop"` | `d => d["prop"]` | Simple property access. |
+| `"@@d.prop"` | `d => d["prop"]` | Simple property access. `"@@d.a.b"` reads a key named `a.b` if there is one, otherwise the nested `d.a.b`. |
 | `"@@=<expr>"` | `new Function('d', 'return ' + expr)` | Arbitrary JS expression. |
 
 ### Expression Accessor Examples
@@ -3788,7 +3828,10 @@ Clip layer rendering to a GeoJSON mask.
 shiny_deckgl.clip_extension() -> str
 ```
 
-Clip layer rendering to the current view bounds for performance.
+Clip layer rendering to a rectangle.
+
+**Layer props enabled:** `clipBounds` (`[west, south, east, north]`; without it the
+extension is skipped with a console warning), `clipByInstance`.
 
 ### `terrain_extension()`
 
@@ -3993,7 +4036,7 @@ shiny_deckgl-demo
 This launches the built-in demo app centred on the Baltic Sea with 10 tabs
 showcasing all features: scatter layers, WMS, controls, drawing tools,
 markers, popups, terrain, extensions, clustering, lighting, effects,
-IBM trips animation, and a Layer Gallery of all 24 layer helpers.
+IBM trips animation, and a Layer Gallery of all 33 layer helpers.
 
 ---
 

@@ -164,6 +164,9 @@ def _shiny_version() -> tuple[int, ...]:
     return tuple(parts)
 
 
+#: What ``MapWidget(controls=None)`` shows; the client has the same default.
+_DEFAULT_CONTROLS: tuple[dict, ...] = ({"type": "navigation", "position": "top-right"},)
+
 _BOOKMARK_TRANSIENT_INPUTS = (
     "_click", "_hover", "_map_click", "_map_contextmenu", "_query_result",
     "_export_result", "_has_image", "_widget_event", "_reconnected",
@@ -406,9 +409,8 @@ class MapWidget:
         _validate_tooltip(tooltip)
         self.tooltip = tooltip
         self.mapbox_api_key = mapbox_api_key
-        self.controls = controls if controls is not None else [
-            {"type": "navigation", "position": "top-right"},
-        ]
+        self._default_controls = controls is None
+        self.controls = controls if controls is not None else [dict(c) for c in _DEFAULT_CONTROLS]
         self.picking_radius = picking_radius
         self.use_device_pixels = use_device_pixels
         self.animate = animate
@@ -488,7 +490,8 @@ class MapWidget:
         (``"TimelineWidget"``), the event (``"timeChange"``,
         ``"playingChange"``, ``"change"``, ``"click"``, ``"openChange"``,
         ``"expandedChange"``, ``"themeModeChange"``, ``"geocode"``,
-        ``"zoom"``, ``"fullscreenChange"``, ``"loadingChange"``, ``"reset"``)
+        ``"zoom"``, ``"fullscreenChange"``, ``"loadingChange"``, ``"reset"``,
+        ``"menuItemSelected"``)
         and the callback's argument: a value, an object for ``geocode``,
         ``zoom`` and ``reset``, or ``None`` for ``click``.
         """
@@ -560,9 +563,11 @@ class MapWidget:
             attrs["data_tooltip"] = json.dumps(tooltip)
         if self.mapbox_api_key is not None:
             attrs["data_mapbox_api_key"] = self.mapbox_api_key
-        # Always emit data-controls so JS can distinguish "no controls"
-        # (empty list) from "use defaults" (attribute absent).
-        attrs["data_controls"] = json.dumps(self.controls)
+        # Absent means "our default": the client then drops the navigation
+        # control when a zoom/compass widget takes its place. Controls the app
+        # chose, [] included, are always written.
+        if not (self._default_controls and self.controls == list(_DEFAULT_CONTROLS)):
+            attrs["data_controls"] = json.dumps(self.controls)
         # Deck-level props (v0.7.0)
         if self.picking_radius != 0:
             attrs["data_picking_radius"] = str(self.picking_radius)
@@ -883,10 +888,10 @@ class MapWidget:
                 lyr["id"]: lyr.get("visible", True) is not False
                 for lyr in snap.get("layers", []) if "id" in lyr
             }
-            state.values[self.id] = {"visible": visible, "style": self.current_style(session)}
+            state.values[self._bare_id] = {"visible": visible, "style": self.current_style(session)}
 
         async def _on_restored(state: Any) -> None:
-            vals = (state.values or {}).get(self.id) or {}
+            vals = (state.values or {}).get(self._bare_id) or {}
             vs = (state.input or {}).get(self.view_state_input_id) if view else None
             saved_style = vals.get("style") if style else None
             if saved_style and saved_style != self.current_style(session):
@@ -911,8 +916,12 @@ class MapWidget:
 
     @property
     def rpc_reply_handler_name(self) -> str:
-        """Name of the client message handler that receives RPC replies."""
-        return f"{self.id}_rpc_reply"
+        """Name of the client message handler that receives RPC replies.
+
+        The bare id: inside a Shiny module ``session.set_message_handler``
+        adds the namespace itself, and rejects a name that already has it.
+        """
+        return f"{self._bare_id}_rpc_reply"
 
     def _rpc_state(self, session: "Session") -> dict:
         st = self._recall(session, "rpc_state")
@@ -2509,8 +2518,18 @@ class MapWidget:
         controls
             Override individual control visibility.
         default_mode
-            Initial mode: ``"simple_select"`` or ``"direct_select"``.
+            Initial mode: ``"simple_select"``, ``"draw_point"``,
+            ``"draw_line_string"`` or ``"draw_polygon"``. ``"direct_select"``
+            edits one existing feature, so it cannot be the initial mode; it
+            warns and starts in ``"simple_select"``.
         """
+        if default_mode == "direct_select":
+            warnings.warn(
+                "enable_draw(default_mode='direct_select') is not possible: that "
+                "mode needs a drawn feature to edit. Starting in 'simple_select'.",
+                UserWarning, stacklevel=2,
+            )
+            default_mode = "simple_select"
         payload: dict = {
             "id": self.id,
             "defaultMode": default_mode,

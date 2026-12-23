@@ -11,7 +11,9 @@ converter resolves at runtime:
 
 - ``"@@d.property"`` — Property accessor, references a specific property
   of the data item (e.g., ``getPosition: "@@d.position"`` when data items
-  are dicts like ``{"position": [lon, lat], ...}``).
+  are dicts like ``{"position": [lon, lat], ...}``).  A dotted name such as
+  ``"@@d.geo.position"`` reads the key of exactly that name if the item has
+  it, otherwise the nested value.
 
 - ``"@@=expr"`` — Expression accessor.  ``expr`` is a **safe** JavaScript
   property/index expression that **must start with ``d``** (the datum),

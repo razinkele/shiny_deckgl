@@ -1,4 +1,4 @@
-"""Run-time state that got lost or ignored in the browser before 1.17.4.
+"""Run-time state that got lost or ignored in the browser before 1.18.0.
 
 Needs chromium and network access for the CDN bundles.
 """

@@ -191,7 +191,7 @@ def test_server_driven_dark_mode_comes_back():
     assert w.current_style(s2) == "CHOSEN"
 
 
-def test_a_bookmark_saved_before_1_17_4_still_restores_its_style():
+def test_a_bookmark_saved_before_1_18_still_restores_its_style():
     from shiny_deckgl import MapWidget
     w, s = MapWidget("m", dark_style="DARK"), _BookmarkSession()
     w.enable_bookmarking(s)

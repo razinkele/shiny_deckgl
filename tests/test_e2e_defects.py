@@ -191,5 +191,5 @@ def test_a_boxed_view_is_drawn_as_an_inset(tmp_path):
         pg.wait_for_timeout(500)
         views = {v[0]: v[1:] for v in pg.evaluate(_VIEWPORTS)}
         assert set(views) == {"maplibre", "overview"}
-        x, y, width, height, centre = views["overview"]
+        _, _, width, height, centre = views["overview"]
         assert width < views["maplibre"][2] / 3 and centre == [round(width / 2), round(height / 2)]

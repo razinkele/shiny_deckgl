@@ -52,6 +52,7 @@ def panel_server(input, output, session):
 app_ui = ui.page_fluid(
     head_includes(),
     ui.output_text("event"),
+    ui.input_action_button("drop", "Drop the zoom widget"),
     w.ui(height="300px"),
     nav.ui(height="200px"),
     panel_ui("mod"),
@@ -69,6 +70,11 @@ def server(input, output, session):
             info_widget(html="<b>{name}</b>"),
         ])
         await nav.update(session, points(), widgets=[zoom_widget(), compass_widget()])
+
+    @reactive.effect
+    @reactive.event(input.drop)
+    async def _drop():
+        await nav.set_widgets(session, [])
 
     @render.text
     def event():

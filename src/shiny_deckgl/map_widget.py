@@ -566,7 +566,7 @@ class MapWidget:
         # Absent means "our default": the client then drops the navigation
         # control when a zoom/compass widget takes its place. Controls the app
         # chose, [] included, are always written.
-        if not (self._default_controls and self.controls == list(_DEFAULT_CONTROLS)):
+        if not self._has_default_controls():
             attrs["data_controls"] = json.dumps(self.controls)
         # Deck-level props (v0.7.0)
         if self.picking_radius != 0:
@@ -908,6 +908,10 @@ class MapWidget:
 
         bookmark.on_bookmark(_on_bookmark)
         bookmark.on_restored(_on_restored)
+
+    def _has_default_controls(self) -> bool:
+        """Whether the controls are still the ones ``controls=None`` gives."""
+        return self._default_controls and self.controls == list(_DEFAULT_CONTROLS)
 
     # -- RPC: ask the browser and await its answer (v1.13.0) ------------------
     # Python sends deck_request {id, requestId, method, params}; the runtime
@@ -2837,8 +2841,9 @@ class MapWidget:
             spec["tooltip"] = tooltip
         if self.mapbox_api_key is not None:
             spec["mapboxApiKey"] = self.mapbox_api_key
-        # Always written: [] (no controls) must not come back as the default.
-        spec["controls"] = self.controls
+        # Always written: [] (no controls) must not come back as the default,
+        # and null (our default) must not come back as the app's own choice.
+        spec["controls"] = None if self._has_default_controls() else self.controls
         # Other settings only when they differ from the constructor default.
         for key, attr, default in _JSON_WIDGET_SETTINGS:
             value = self._recall(session, attr)

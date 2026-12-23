@@ -2683,6 +2683,13 @@ class TestMapWidgetUiExtended:
         assert "data-controls" in str(w.ui())
         assert MapWidget("uid9").controls == nav      # defaults not shared
 
+    def test_json_round_trip_keeps_default_and_chosen_controls_apart(self):
+        nav = [{"type": "navigation", "position": "top-right"}]
+        for controls, written in ((None, False), (nav, True), ([], True)):
+            w, _ = MapWidget.from_json(MapWidget("uid10", controls=controls).to_json([]))
+            assert w.controls == (nav if controls is None else controls)
+            assert ("data-controls" in str(w.ui())) is written
+
 
 class TestSetSourceDataExtended:
     """Extended set_source_data tests."""

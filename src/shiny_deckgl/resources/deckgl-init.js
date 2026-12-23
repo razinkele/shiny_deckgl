@@ -677,19 +677,28 @@
   // NavigationControl sits; MapLibre's control is the later sibling, so it
   // paints over the deck widget and takes its clicks. When the app never
   // chose controls (the navigation control is only our default), drop it in
-  // favour of the widgets that replace it.
+  // favour of the widgets that replace it, and put it back once they are gone.
   var NAV_REPLACING_WIDGETS = /^_?(Zoom|Compass)Widget$/;
-  function dropImplicitNavigation(instance, widgetSpecs) {
+  function syncImplicitNavigation(instance, widgetSpecs) {
     if (!instance || !instance._implicitNavigation || !widgetSpecs) return false;
     var nav = instance.controls && instance.controls.navigation;
-    if (!nav) return false;
     var replaces = widgetSpecs.some(function (s) {
       return !!s && NAV_REPLACING_WIDGETS.test(s['@@widgetClass'] || '');
     });
-    if (!replaces) return false;
-    try { instance.map.removeControl(nav.control); } catch (e) { /* already gone */ }
-    delete instance.controls.navigation;
-    return true;
+    if (replaces && nav) {
+      try { instance.map.removeControl(nav.control); } catch (e) { /* already gone */ }
+      delete instance.controls.navigation;
+      instance._droppedNavigation = nav;
+      return true;
+    }
+    if (!replaces && !nav && instance._droppedNavigation) {
+      nav = instance._droppedNavigation;
+      instance._droppedNavigation = null;
+      instance.map.addControl(nav.control, nav.position);
+      instance.controls.navigation = nav;
+      return true;
+    }
+    return false;
   }
 
   // map.setStyle(style, {diff: true}) applies the diff in place and fires no
@@ -3139,7 +3148,7 @@
 
     // Widgets (v0.8.0)
     if (pending('widgets')) {
-      dropImplicitNavigation(mapInstances[targetId], deckSpecs.widgets);
+      syncImplicitNavigation(mapInstances[targetId], deckSpecs.widgets);
       const widgets = buildWidgets(deckSpecs.widgets, targetId);
       if (widgets) overlayProps.widgets = widgets;
       applied.widgets = deckSpecs.widgets;
@@ -3279,7 +3288,7 @@
       (instance._appliedDeckSpecs || (instance._appliedDeckSpecs = {})).widgets =
         instance.lastDeckSpecs.widgets;
     }
-    dropImplicitNavigation(instance, payload.widgets);
+    syncImplicitNavigation(instance, payload.widgets);
     const widgets = buildWidgets(payload.widgets, payload.id);
     if (widgets) {
       instance.overlay.setProps({ widgets: widgets });

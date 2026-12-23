@@ -2,7 +2,7 @@
 
 normaliseProjection: deck.gl 9.4 throws on every render for a MapLibre
 projection other than mercator/globe.
-dropImplicitNavigation: our default NavigationControl paints over deck's
+syncImplicitNavigation: our default NavigationControl paints over deck's
 Zoom/Compass widgets in the same corner.
 settleDiffStyle: set_style(diff=True) fires no 'style.load', so the style
 guard stalled every native-layer call for 30 s.
@@ -22,7 +22,9 @@ function fakeMap(projection) {
   var m = { _proj: projection, set: [], removed: [], handlers: {}, _deckStyleChanging: true, drained: 0 };
   m.getProjection = function () { return this._proj; };
   m.setProjection = function (p) { this.set.push(p); this._proj = p; };
+  m.added = [];
   m.removeControl = function (c) { this.removed.push(c); };
+  m.addControl = function (c, pos) { this.added.push([c, pos]); };
   m.once = function (ev, fn) { this.handlers[ev] = fn; };
   m.off = function (ev) { delete this.handlers[ev]; };
   m._deckStyleDrainFn = function () { m.drained++; };
@@ -68,30 +70,47 @@ class TestDropImplicitNavigation:
     _INST = "var nav = {control: 'NAV'}; var inst = { _implicitNavigation: IMPL, map: fakeMap(), controls: { navigation: nav } };"
 
     def test_zoom_or_compass_widget_replaces_the_default_control(self):
-        got = _js(["dropImplicitNavigation"], self._INST.replace("IMPL", "true") + """
-            var r = dropImplicitNavigation(inst, [{'@@widgetClass': 'CompassWidget'}]);
+        got = _js(["syncImplicitNavigation"], self._INST.replace("IMPL", "true") + """
+            var r = syncImplicitNavigation(inst, [{'@@widgetClass': 'CompassWidget'}]);
             return [r, inst.map.removed, 'navigation' in inst.controls];
         """)
         assert got == [True, ["NAV"], False]
 
     def test_other_widgets_keep_it(self):
-        got = _js(["dropImplicitNavigation"], self._INST.replace("IMPL", "true") + """
-            var r = dropImplicitNavigation(inst, [{'@@widgetClass': '_TimelineWidget'}, {'@@widgetClass': 'ScaleWidget'}]);
+        got = _js(["syncImplicitNavigation"], self._INST.replace("IMPL", "true") + """
+            var r = syncImplicitNavigation(inst, [{'@@widgetClass': '_TimelineWidget'}, {'@@widgetClass': 'ScaleWidget'}]);
             return [r, inst.map.removed.length, 'navigation' in inst.controls];
         """)
         assert got == [False, 0, True]
 
+    def test_it_comes_back_when_the_widgets_are_gone(self):
+        got = _js(["syncImplicitNavigation"], self._INST.replace("IMPL", "true").replace("control: 'NAV'", "control: 'NAV', position: 'top-right'") + """
+            syncImplicitNavigation(inst, [{'@@widgetClass': 'ZoomWidget'}]);
+            var r = syncImplicitNavigation(inst, []);
+            syncImplicitNavigation(inst, []);
+            return [r, inst.map.added, 'navigation' in inst.controls];
+        """)
+        assert got == [True, [["NAV", "top-right"]], True]
+
+    def test_it_stays_away_once_the_app_chose_controls(self):
+        got = _js(["syncImplicitNavigation"], self._INST.replace("IMPL", "true") + """
+            syncImplicitNavigation(inst, [{'@@widgetClass': 'ZoomWidget'}]);
+            inst._implicitNavigation = false;    // set_controls([])
+            return [syncImplicitNavigation(inst, []), inst.map.added.length];
+        """)
+        assert got == [False, 0]
+
     def test_an_explicit_navigation_control_is_never_removed(self):
         # The app asked for controls=[navigation_control()]: its choice stands.
-        got = _js(["dropImplicitNavigation"], self._INST.replace("IMPL", "false") + """
-            return [dropImplicitNavigation(inst, [{'@@widgetClass': 'ZoomWidget'}]), 'navigation' in inst.controls];
+        got = _js(["syncImplicitNavigation"], self._INST.replace("IMPL", "false") + """
+            return [syncImplicitNavigation(inst, [{'@@widgetClass': 'ZoomWidget'}]), 'navigation' in inst.controls];
         """)
         assert got == [False, True]
 
     def test_no_widgets_or_no_control_is_a_noop(self):
-        got = _js(["dropImplicitNavigation"], """
+        got = _js(["syncImplicitNavigation"], """
             var inst = { _implicitNavigation: true, map: fakeMap(), controls: {} };
-            return [dropImplicitNavigation(inst, [{'@@widgetClass': 'ZoomWidget'}]), dropImplicitNavigation(inst, undefined), dropImplicitNavigation(null, [])];
+            return [syncImplicitNavigation(inst, [{'@@widgetClass': 'ZoomWidget'}]), syncImplicitNavigation(inst, undefined), syncImplicitNavigation(null, [])];
         """)
         assert got == [False, False, False]
 

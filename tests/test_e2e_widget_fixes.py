@@ -72,3 +72,10 @@ def test_reset_view_returns_to_the_initial_camera(page):
 def test_zoom_widget_replaces_the_default_navigation_control(page):
     page.wait_for_function("() => document.querySelector('#navmap .deck-widget-zoom')", timeout=10000)
     assert page.locator("#navmap .maplibregl-ctrl-zoom-in").count() == 0
+
+    # Without the widget the map must not be left with no zoom control.
+    page.click("#drop")
+    page.wait_for_function("() => document.querySelector('#navmap .maplibregl-ctrl-zoom-in')", timeout=10000)
+    before = page.evaluate("() => window.__deckgl_instances.navmap.map.getZoom()")
+    page.click("#navmap .maplibregl-ctrl-zoom-in")
+    page.wait_for_function(f"() => window.__deckgl_instances.navmap.map.getZoom() > {before}", timeout=5000)

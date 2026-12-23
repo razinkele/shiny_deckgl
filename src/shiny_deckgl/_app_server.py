@@ -1830,9 +1830,9 @@ def server(input: Any, output: Any, session: "Session"):  # type: ignore[name-de
         if input.wg_theme():
             widgets.append(theme_widget())
         if input.wg_timeline():
-            widgets.append(timeline_widget(min=0, max=1000, step=10))
+            widgets.append(timeline_widget(timeRange=[0, 1000], step=10))
         if input.wg_geocoder():
-            widgets.append(geocoder_widget(placeholder="Search location\u2026"))
+            widgets.append(geocoder_widget(label="Search location\u2026"))
         # Experimental widgets (v9.2+)
         if input.wg_context_menu():
             widgets.append(context_menu_widget(items=[
@@ -1842,8 +1842,9 @@ def server(input: Any, output: Any, session: "Session"):  # type: ignore[name-de
             ]))
         if input.wg_info():
             widgets.append(info_widget(
-                placement="top-left",
-                text="Hover over features for details",
+                text="{name}",
+                mode="click",  # hovering already shows the map's tooltip
+                placement="right",
             ))
         if input.wg_splitter():
             widgets.append(splitter_widget(orientation="vertical"))

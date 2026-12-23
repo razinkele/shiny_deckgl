@@ -5,6 +5,43 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and version numbers use [Semantic Versioning](https://semver.org/).
 
 ---
+## [1.17.3] — 2026-12-23
+
+### Changed
+
+- **A zoom or compass widget replaces the default navigation control** instead of
+  sitting under it. With `compass_widget()` alone that also removes the +/- buttons; add
+  `zoom_widget()`, or pass `controls=` yourself: controls the app chose are left alone.
+  The default control returns when the widgets are removed.
+- `to_json()` writes `"controls": null` for a map with the default controls, so
+  `from_json()` gives back a map that still has the default.
+- `info_widget()`'s `placement` is the side of the feature the popup opens on, and its
+  default is `"top"` (was `"top-left"`, a widget corner).
+
+### Fixed
+
+- **Map queries and bookmarks work inside Shiny modules.** `get_view_state()`, `get_features()`,
+  `get_image()`, `image_loaded()` and `rpc()` raised `ValueError: ... is not a valid id`
+  there, because the reply handler's name was namespaced twice. Bookmarking a map set up
+  with `enable_bookmarking()` failed the same way.
+- **`reset_view_widget()` resets the camera.** It did nothing unless given
+  `initialViewState=`; it now goes back to the constructor's `view_state`.
+- **`context_menu_widget()` opens.** Outside `interleaved=True` the right-click never
+  reached it. `items=` now works, and the chosen `value` (by default the label) arrives
+  through `widget_event_input_id` as `menuItemSelected`.
+- **`info_widget()` shows something.** `text=` and the new `html=` are templates with
+  `{name}` placeholders, filled from the hovered (or, with `mode="click"`, clicked)
+  feature.
+- **`enable_draw(default_mode="direct_select")`** failed in the browser and cost the app
+  its draw events. It now warns and starts in `simple_select`.
+- **`"@@d.a.b"` reads nested values.** Only a key named exactly `a.b` was found, so the
+  layer stayed empty. Such a key still wins.
+- **`clip_extension()` without `clipBounds` no longer hides the layer.** The client skips
+  it with a console warning.
+- Demo and docs: timeline, geocoder, context menu and info widgets used options deck.gl
+  doesn't have; the API reference had wrong enum values and missed several helpers.
+
+---
 ## [1.17.2] — 2026-12-23
 
 ### Fixed

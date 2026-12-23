@@ -220,9 +220,9 @@ class TestDefaultPlacements:
         assert w["placement"] == "top-left"
 
     def test_info_widget_default_placement(self):
-        """info_widget should default to top-left."""
+        """info_widget opens above the feature by default."""
         w = info_widget()
-        assert w["placement"] == "top-left"
+        assert w["placement"] == "top"
 
     def test_stats_widget_default_placement(self):
         """stats_widget should default to top-left."""
@@ -360,7 +360,8 @@ class TestKwargsForwarding:
         """context_menu_widget should forward kwargs."""
         items = [{"label": "Option 1"}, {"label": "Option 2"}]
         w = context_menu_widget(items=items)
-        assert w["items"] == items
+        assert [i["label"] for i in w["menuItems"]] == ["Option 1", "Option 2"]
+        assert "value" not in items[0]      # the caller's list is not changed
 
     def test_info_widget_kwargs(self):
         """info_widget should forward kwargs."""

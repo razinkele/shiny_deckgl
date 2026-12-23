@@ -59,6 +59,24 @@ def test_rpc_round_trip_and_handler_registered_once():
     assert _requests(s)[0]["method"] == "getViewState"
 
 
+def test_inside_a_module_the_handler_gets_the_bare_name():
+    """session.set_message_handler() adds a module's namespace itself and
+    refuses a name that already has it ('mod-m_rpc_reply' is not a valid id)."""
+    from shiny._namespaces import namespace_context
+    from shiny_deckgl import MapWidget
+    with namespace_context("mod"):
+        w = MapWidget("m")
+
+    class _ModuleSession(_RpcSession):
+        def set_message_handler(self, name, handler):
+            assert "-" not in name, name
+            return super().set_message_handler("mod-" + name, handler)
+
+    s = _ModuleSession({"getViewState": {"zoom": 4}})
+    assert asyncio.run(w.get_view_state(s)) == {"zoom": 4}
+    assert _requests(s)[0]["id"] == "mod-m"
+
+
 def test_error_reply_raises():
     from shiny_deckgl import MapWidget
     w, s = MapWidget("m"), _RpcSession({"exportImage": RuntimeError("no canvas")})

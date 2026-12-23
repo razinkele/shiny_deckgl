@@ -152,7 +152,8 @@
     }
   }
 
-  function interpolateTemplate(template, obj) {
+  // Values are HTML-escaped unless `plain` (for text that never becomes HTML).
+  function interpolateTemplate(template, obj, plain) {
     if (!template || !obj) return '';
     return template.replace(/\{([\w-]+(?:\.[\w-]+)*)\}/g, function (_match, path) {
       let val = obj;
@@ -161,6 +162,7 @@
         val = val[key];
       }
       // HTML-escape interpolated values to prevent XSS attacks
+      if (plain) return val == null ? '' : String(val);
       return escapeHtml(val);
     });
   }
@@ -675,19 +677,28 @@
   // NavigationControl sits; MapLibre's control is the later sibling, so it
   // paints over the deck widget and takes its clicks. When the app never
   // chose controls (the navigation control is only our default), drop it in
-  // favour of the widgets that replace it.
+  // favour of the widgets that replace it, and put it back once they are gone.
   var NAV_REPLACING_WIDGETS = /^_?(Zoom|Compass)Widget$/;
-  function dropImplicitNavigation(instance, widgetSpecs) {
+  function syncImplicitNavigation(instance, widgetSpecs) {
     if (!instance || !instance._implicitNavigation || !widgetSpecs) return false;
     var nav = instance.controls && instance.controls.navigation;
-    if (!nav) return false;
     var replaces = widgetSpecs.some(function (s) {
       return !!s && NAV_REPLACING_WIDGETS.test(s['@@widgetClass'] || '');
     });
-    if (!replaces) return false;
-    try { instance.map.removeControl(nav.control); } catch (e) { /* already gone */ }
-    delete instance.controls.navigation;
-    return true;
+    if (replaces && nav) {
+      try { instance.map.removeControl(nav.control); } catch (e) { /* already gone */ }
+      delete instance.controls.navigation;
+      instance._droppedNavigation = nav;
+      return true;
+    }
+    if (!replaces && !nav && instance._droppedNavigation) {
+      nav = instance._droppedNavigation;
+      instance._droppedNavigation = null;
+      instance.map.addControl(nav.control, nav.position);
+      instance.controls.navigation = nav;
+      return true;
+    }
+    return false;
   }
 
   // map.setStyle(style, {diff: true}) applies the diff in place and fires no
@@ -1025,16 +1036,46 @@
   // -----------------------------------------------------------------------
   // Map initialisation
   // -----------------------------------------------------------------------
+  // ContextMenuWidget listens for 'contextmenu' on deck.gl's own canvas. Outside
+  // interleaved mode that canvas lies over the map with pointer-events: none, so
+  // the event only ever reaches MapLibre's: hand it on.
+  function forwardContextMenu(overlay, map, ev) {
+    var deckCanvas = overlay && overlay._deck && overlay._deck.getCanvas && overlay._deck.getCanvas();
+    if (!ev || !deckCanvas || deckCanvas === map.getCanvas()) return;
+    var copy = new MouseEvent('contextmenu', {
+      clientX: ev.clientX, clientY: ev.clientY, button: 2, bubbles: false, cancelable: true
+    });
+    // The widget cancels the event it handled; then the browser's menu must
+    // stay closed too.
+    if (!deckCanvas.dispatchEvent(copy)) ev.preventDefault();
+  }
+
+  // The constructor's view_state, from the attributes MapWidget.ui() writes.
+  function readInitialViewState(el) {
+    function num(name, fallback) {
+      var v = parseFloat(el.dataset[name]);
+      return isNaN(v) ? fallback : v;
+    }
+    return {
+      longitude: num('initialLongitude', 0),
+      latitude: num('initialLatitude', 0),
+      zoom: num('initialZoom', 1),
+      pitch: num('initialPitch', 0),
+      bearing: num('initialBearing', 0)
+    };
+  }
+
   function initMap(el) {
     const mapId = el.id;
     if (!mapId) return;
 
     // Read initial view state from data attributes (set by MapWidget)
-    const initLon = isNaN(parseFloat(el.dataset.initialLongitude)) ? 0 : parseFloat(el.dataset.initialLongitude);
-    const initLat = isNaN(parseFloat(el.dataset.initialLatitude)) ? 0 : parseFloat(el.dataset.initialLatitude);
-    const initZoom = isNaN(parseFloat(el.dataset.initialZoom)) ? 1 : parseFloat(el.dataset.initialZoom);
-    const initPitch = isNaN(parseFloat(el.dataset.initialPitch)) ? 0 : parseFloat(el.dataset.initialPitch);
-    const initBearing = isNaN(parseFloat(el.dataset.initialBearing)) ? 0 : parseFloat(el.dataset.initialBearing);
+    const initial = readInitialViewState(el);
+    const initLon = initial.longitude;
+    const initLat = initial.latitude;
+    const initZoom = initial.zoom;
+    const initPitch = initial.pitch;
+    const initBearing = initial.bearing;
     const initMinZoom = isNaN(parseFloat(el.dataset.initialMinZoom)) ? 0 : parseFloat(el.dataset.initialMinZoom);
     const initMaxZoom = isNaN(parseFloat(el.dataset.initialMaxZoom)) ? 24 : parseFloat(el.dataset.initialMaxZoom);
     const mapStyle = el.dataset.style ||
@@ -1177,6 +1218,7 @@
 
     // Context menu (right-click) for secondary actions
     map.on('contextmenu', function (e) {
+      forwardContextMenu(overlay, map, e.originalEvent);
       Shiny.setInputValue(mapId + '_map_contextmenu', {
         longitude: e.lngLat.lng,
         latitude: e.lngLat.lat,
@@ -1195,12 +1237,13 @@
       onViewStateChange: function (params) {
         const vs = params.viewState;
         if (!vs) return;
-        const opts = {
-          center: [vs.longitude, vs.latitude],
-          zoom: vs.zoom,
-          bearing: vs.bearing || 0,
-          pitch: vs.pitch || 0,
-        };
+        // A widget may send an incomplete view state; NaN in center makes
+        // MapLibre throw, so take only what is a number.
+        const opts = { bearing: vs.bearing || 0, pitch: vs.pitch || 0 };
+        if (Number.isFinite(vs.longitude) && Number.isFinite(vs.latitude)) {
+          opts.center = [vs.longitude, vs.latitude];
+        }
+        if (Number.isFinite(vs.zoom)) opts.zoom = vs.zoom;
         if (vs.transitionDuration > 0) {
           opts.duration = vs.transitionDuration;
           map.easeTo(opts);
@@ -1626,6 +1669,17 @@
     return value;
   }
 
+  // "@@d.prop". A dotted name is a key of its own when the datum has one (a
+  // DataFrame column "a.b"), otherwise a path into nested objects.
+  function propertyAccessor(prop) {
+    if (prop.indexOf('.') === -1) return d => d[prop];
+    var path = prop.split('.');
+    return function (d) {
+      if (d == null || prop in Object(d)) return d == null ? undefined : d[prop];
+      return path.reduce(function (o, k) { return o == null ? undefined : o[k]; }, d);
+    };
+  }
+
   function resolveAccessors(layerProps) {
     if ('coordinateSystem' in layerProps) {
       layerProps.coordinateSystem = normaliseCoordinateSystem(layerProps.coordinateSystem);
@@ -1666,8 +1720,7 @@
 
       // @@d.prop — simple property shorthand (legacy)
       if (raw.startsWith('d.')) {
-        const prop = raw.slice(2);
-        layerProps[key] = d => d[prop];
+        layerProps[key] = propertyAccessor(raw.slice(2));
       }
     }
   }
@@ -1677,7 +1730,15 @@
   // -----------------------------------------------------------------------
   function resolveExtensions(layerProps) {
     if (!Array.isArray(layerProps['@@extensions'])) return;
-    layerProps.extensions = layerProps['@@extensions'].map(item => {
+    layerProps.extensions = layerProps['@@extensions'].filter(item => {
+      // Its default clipBounds is [0, 0, 1, 1], one degree off West Africa:
+      // the layer would vanish.
+      const name = typeof item === 'string' ? item : (item && item['@@extClass']);
+      if (name !== 'ClipExtension' || layerProps.clipBounds) return true;
+      console.warn('[shiny_deckgl] Layer "' + layerProps.id + '": ClipExtension skipped, it needs ' +
+        'clipBounds=[left, bottom, right, top]');
+      return false;
+    }).map(item => {
       // String form: instantiate with no arguments
       if (typeof item === 'string') {
         // deck.gl exports experimental classes with a leading underscore
@@ -1988,6 +2049,7 @@
     FullscreenWidget: ['onFullscreenChange'],
     LoadingWidget: ['onLoadingChange'],
     ResetViewWidget: ['onReset'],
+    ContextMenuWidget: ['onMenuItemSelected'],
   };
 
   // Patches the constructed widget's props: widgets read callbacks from
@@ -2040,6 +2102,19 @@
     });
   }
 
+  // InfoWidget shows what its getTooltip(info) returns, a function Python cannot
+  // send: build it from the spec's text/html template.
+  function infoTooltip(text, html) {
+    return function (info) {
+      if (!info || !info.object) return null;
+      var src = info.object.properties || info.object;
+      var out = html != null ? sanitizeHtml(interpolateTemplate(html, src))
+        : interpolateTemplate(text, src, true);
+      if (!out.trim()) return null;  // nothing to say about this feature: no empty box
+      return html != null ? { html: out } : { text: out };
+    };
+  }
+
   function buildWidgets(widgetSpecs, targetId) {
     if (!widgetSpecs) return undefined;
     // An explicit empty list must reach overlay.setProps so deck.gl removes
@@ -2055,6 +2130,16 @@
       // FullscreenWidget must target the map container, not the deck canvas
       if (className === 'FullscreenWidget' && containerEl && !props.container) {
         props.container = containerEl;
+      }
+      // deck.gl would reset to its own initialViewState, which the MapLibre
+      // overlay never sets.
+      if (className === 'ResetViewWidget' && containerEl) {
+        props.initialViewState = Object.assign(readInitialViewState(containerEl), props.initialViewState);
+      }
+      if (/^_?InfoWidget$/.test(className) && (props.text != null || props.html != null)) {
+        props.getTooltip = infoTooltip(props.text, props.html);
+        delete props.text;
+        delete props.html;
       }
       // Custom shiny_deckgl widgets
       if (className === '_DeckLayerLegendWidget') {
@@ -3063,7 +3148,7 @@
 
     // Widgets (v0.8.0)
     if (pending('widgets')) {
-      dropImplicitNavigation(mapInstances[targetId], deckSpecs.widgets);
+      syncImplicitNavigation(mapInstances[targetId], deckSpecs.widgets);
       const widgets = buildWidgets(deckSpecs.widgets, targetId);
       if (widgets) overlayProps.widgets = widgets;
       applied.widgets = deckSpecs.widgets;
@@ -3203,7 +3288,7 @@
       (instance._appliedDeckSpecs || (instance._appliedDeckSpecs = {})).widgets =
         instance.lastDeckSpecs.widgets;
     }
-    dropImplicitNavigation(instance, payload.widgets);
+    syncImplicitNavigation(instance, payload.widgets);
     const widgets = buildWidgets(payload.widgets, payload.id);
     if (widgets) {
       instance.overlay.setProps({ widgets: widgets });
@@ -3547,6 +3632,7 @@
     };
     // Same deferral as deck_set_controls, so a legend added right after
     // add_maplibre_layer sees that layer. Controls of other types are kept.
+    if (spec.type === 'navigation') instance._implicitNavigation = false;  // now the app's choice
     whenStyleReady(instance.map, function () {
       addControlSpec(instance, spec);
     });
@@ -3575,6 +3661,7 @@
     // via deck_add_source / deck_add_maplibre_layer (which also use
     // whenStyleReady) are present before legend/opacity controls inspect
     // the map style.
+    instance._implicitNavigation = false;  // from here on the app chooses
     whenStyleReady(instance.map, function() {
       applyControls(instance, payload.controls || []);
     });
@@ -4272,10 +4359,6 @@
       addDrawControl(instance.map, draw);
       instance.draw = draw;
 
-      if (payload.defaultMode && payload.defaultMode !== 'simple_select') {
-        draw.changeMode(payload.defaultMode);
-      }
-
       // Remove any previously-attached draw event listeners to prevent leaks
       if (instance._drawListeners) {
         instance.map.off('draw.create', instance._drawListeners.create);
@@ -4305,6 +4388,16 @@
         modechange: onModeChange,
       };
       instance._drawSendFeatures = sendFeatures;
+
+      // Last, and guarded: a mode mapbox-gl-draw refuses must not cost the
+      // app its draw events.
+      if (payload.defaultMode && payload.defaultMode !== 'simple_select') {
+        try {
+          draw.changeMode(payload.defaultMode);
+        } catch (err) {
+          console.warn('[shiny_deckgl] enable_draw: cannot start in mode "' + payload.defaultMode + '":', err);
+        }
+      }
     });
   });
 

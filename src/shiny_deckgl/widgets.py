@@ -75,6 +75,9 @@ def gimbal_widget(placement: str = "top-right", **kwargs) -> dict:
 def reset_view_widget(placement: str = "top-right", **kwargs) -> dict:
     """Create a ``ResetViewWidget`` spec (reset camera to initial state).
 
+    Resets to the map's constructor ``view_state``; ``initialViewState``
+    overrides all or some of it.
+
     State changes are reported through
     :attr:`~shiny_deckgl.MapWidget.widget_event_input_id`.
     """
@@ -250,32 +253,67 @@ def theme_widget(**kwargs) -> dict:
 # deck.gl Experimental Widget helpers (v9.2+)
 # ---------------------------------------------------------------------------
 
-def context_menu_widget(**kwargs) -> dict:
+def context_menu_widget(items: list[dict | str] | None = None, **kwargs) -> dict:
     """Create a ``ContextMenuWidget`` spec (right-click context menu).
-
-    Experimental — requires deck.gl >= 9.2.
 
     Parameters
     ----------
+    items
+        The menu entries: strings, or ``{"label": ..., "value": ...,
+        "icon": ...}``. ``value`` defaults to the label; pass
+        ``"value": None`` for an entry that cannot be chosen.
     **kwargs
-        Widget properties, e.g. ``items`` list of menu items.
+        Other widget properties, e.g. ``placement`` (where the menu opens
+        relative to the pointer, default ``"bottom-start"``).
+
+    The chosen ``value`` is reported through
+    :attr:`~shiny_deckgl.MapWidget.widget_event_input_id` as event
+    ``"menuItemSelected"``; where the user clicked is in
+    :attr:`~shiny_deckgl.MapWidget.map_contextmenu_input_id`.
     """
-    return {"@@widgetClass": "_ContextMenuWidget", **kwargs}
+    if items is None:
+        items = kwargs.pop("menuItems", None)
+    spec = {"@@widgetClass": "_ContextMenuWidget", **kwargs}
+    if items is not None:
+        spec["menuItems"] = [
+            {"value": it["label"], **it} if isinstance(it, dict) and "label" in it else it
+            for it in items
+        ]
+    return spec
 
 
-def info_widget(placement: str = "top-left", **kwargs) -> dict:
-    """Create an ``InfoWidget`` spec (displays layer hover/pick information).
+def info_widget(
+    placement: str = "top",
+    *,
+    text: str | None = None,
+    html: str | None = None,
+    **kwargs,
+) -> dict:
+    """Create an ``InfoWidget`` spec: a popup for the feature under the pointer.
 
-    Experimental — requires deck.gl >= 9.2.
+    Needs ``text`` or ``html``, and layers with ``pickable=True``.
 
     Parameters
     ----------
     placement
-        Widget placement (default ``"top-left"``).
+        Side of the feature the popup opens on: ``"top"`` (default),
+        ``"right"``, ``"bottom"`` or ``"left"``.
+    text
+        Plain text. ``{name}`` placeholders are filled from the picked
+        feature, as in :class:`~shiny_deckgl.MapWidget`'s ``tooltip``.
+    html
+        Same, as HTML. Values are escaped and the result is sanitised.
+        Wins over ``text``.
     **kwargs
-        Widget properties, e.g. ``text``, ``visible``, ``mode``.
+        Other widget properties: ``mode`` (``"hover"``, the default, or
+        ``"click"``), ``offset``, ``arrow``, ``style``.
     """
-    return {"@@widgetClass": "_InfoWidget", "placement": placement, **kwargs}
+    spec = {"@@widgetClass": "_InfoWidget", "placement": placement, **kwargs}
+    if text is not None:
+        spec["text"] = text
+    if html is not None:
+        spec["html"] = html
+    return spec
 
 
 _SPLITTER_LEGACY = ("viewId1", "viewId2", "initialSplit")

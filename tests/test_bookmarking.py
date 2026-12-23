@@ -111,6 +111,18 @@ def test_unchanged_style_is_not_reapplied():
     assert [h for h, _ in s.messages] == []
 
 
+def test_module_map_stores_its_values_under_the_bare_id():
+    from shiny._namespaces import namespace_context
+    from shiny_deckgl import MapWidget
+    with namespace_context("mod"):
+        w = MapWidget("m")
+    s = _BookmarkSession()
+    w.enable_bookmarking(s)
+    st = _state()
+    asyncio.run(_fire(s.bookmark._on_bookmark, st))
+    assert list(st.values) == ["m"]
+
+
 def test_options_disable_parts():
     from shiny_deckgl import MapWidget
     w, s = MapWidget("m"), _BookmarkSession()

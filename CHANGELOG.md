@@ -7,6 +7,11 @@ and version numbers use [Semantic Versioning](https://semver.org/).
 ---
 ## [Unreleased]
 
+### Changed
+
+- **`CoordinateSystem.IDENTITY` is `"cartesian"`, as in deck.gl.** It was `"default"`, which on a
+  map means longitude and latitude. Use `CoordinateSystem.DEFAULT` for the old behaviour.
+
 ### Fixed
 
 - **Exports keep the controls changed at run time.** `to_html()` and `to_json()` with `session=`

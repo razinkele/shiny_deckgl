@@ -18,8 +18,8 @@ and version numbers use [Semantic Versioning](https://semver.org/).
   on the map, but the failed style came back with the next switch between light and dark and with a
   map rebuilt after a lost WebGL context, each time blanking the map, and `current_style()`, exports
   and bookmarks named it. The fallback shown for `style_error_input_id` therefore replaced a basemap
-  that was fine; it now leaves it alone. After a failed full load nothing changes: the map shows no
-  basemap, and the style asked for stays the one in force.
+  that was fine; the example now acts only when `kept` is `None`. After a failed full load nothing
+  changes: the map shows no basemap, and the style asked for stays the one in force.
 
 ### Documentation
 

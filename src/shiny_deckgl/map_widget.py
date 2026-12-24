@@ -555,11 +555,13 @@ class MapWidget:
             @reactive.effect
             @reactive.event(input[widget.style_error_input_id])
             async def _fallback():
-                failed = input[widget.style_error_input_id]()["style"]
+                report = input[widget.style_error_input_id]()
+                failed = report["style"]
                 # Not after a failed diff (the old basemap is still there),
                 # not if the app moved on, and not if the fallback failed too
                 # (offline).
-                if failed == widget.current_style(session) and failed != CARTO_POSITRON:
+                if (report.get("kept") is None and failed == widget.current_style(session)
+                        and failed != CARTO_POSITRON):
                     await widget.set_style(session, CARTO_POSITRON)
         """
         return f"{self._bare_id}_style_error"

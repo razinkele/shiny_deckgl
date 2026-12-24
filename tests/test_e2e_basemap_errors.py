@@ -322,3 +322,22 @@ def test_after_a_failed_full_load_the_fallback_of_the_docs_takes_over(page):
     page.wait_for_function(f"() => ({_NAME_OF})('smap') === 'chosen'", timeout=10000)
     assert _server_style(page) == "chosen"
     assert len(page.evaluate("() => window.reports")) == 1
+
+
+def test_a_failed_diff_to_the_basemap_already_shown_is_left_alone(page):
+    """The report then names the same URL twice, and the fallback of the docs must not act."""
+    answers = [(200, json.dumps(GOOD)), (404, "no")]
+
+    def _flaky(route):
+        status, body = answers.pop(0) if len(answers) > 1 else answers[0]
+        route.fulfill(status=status, body=body, headers={"access-control-allow-origin": "*"})
+
+    page.route(HOST + "flaky.json", _flaky)
+    page.click("#flaky")
+    page.wait_for_function(f"() => ({_NAME_OF})('smap') === 'good'", timeout=10000)
+    page.click("#flakydiff")
+    page.wait_for_function("() => window.reports.length === 1", timeout=5000)
+    page.wait_for_timeout(1000)
+    report = page.evaluate("() => window.reports[0][1]")
+    assert report["style"] == report["kept"] == HOST + "flaky.json"
+    assert page.evaluate(_NAME_OF, "smap") == "good"

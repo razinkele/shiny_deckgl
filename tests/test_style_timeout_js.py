@@ -272,3 +272,17 @@ def test_the_mode_is_also_named_for_a_style_that_hangs_or_comes_with_the_theme()
         return reports.filter(function (r) { return r[0] === 'm_style_error'; })
                       .map(function (r) { return r[1].dark; });""")
     assert got == [True, True, True, False]
+
+
+@requires_node
+def test_a_basemap_without_a_url_also_stays_after_a_diff_that_hung_and_failed():
+    """As when the diff fails at once: the report cannot name it, the client keeps it."""
+    got = _js("""
+        var D = { version: 8, sources: {}, layers: [] };
+        inst.currentStyle = inst.lightStyle = inst.shownStyle = D;
+        map.setStyle = function (s, o) { map.opts = o; };
+        inst.lightStyle = B; applyStyle(inst, B, true, 'lightStyle');
+        expire(); onMapError('m', map, notFound());
+        return [inst.currentStyle === D, inst.lightStyle === D,
+                reports.map(function (r) { return r[1].kept; })];""")
+    assert got == [True, True, [None, None]]

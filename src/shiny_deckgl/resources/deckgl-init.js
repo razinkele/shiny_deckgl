@@ -1023,8 +1023,9 @@
   // Once more for a diff that hung and then fails for good: only then is it
   // known that the old basemap stays.
   function reportStyleError(instance, mapId, message, kept, forDark, hangs) {
+    // A basemap given as a dict stays too, without a URL to report.
+    var again = instance._styleErrorReported === 'hangs' && !hangs && !!kept;
     kept = typeof kept === 'string' ? kept : null;
-    var again = instance._styleErrorReported === 'hangs' && !hangs && kept !== null;
     if (instance._styleErrorReported && !again) return false;
     instance._styleErrorReported = hangs ? 'hangs' : true;
     var style = typeof instance.currentStyle === 'string' ? instance.currentStyle : null;

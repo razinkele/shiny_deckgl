@@ -209,8 +209,11 @@ def test_a_basemap_given_as_a_dict_is_still_sent():
     asyncio.run(w.set_style(s, style))
     assert s.messages[-1][1]["style"] == style and w.current_style(s) == style
     asyncio.run(w.set_style(s, B, diff=True))
-    error.value = _failed(B, A)
-    assert w.current_style(s) == A
+    error.value = _failed(B, None)                      # the browser cannot name a dict
+    assert w.current_style(s) == B
+    asyncio.run(w.set_style(s, C, diff=True))
+    error.value = _failed(C, B)
+    assert w.current_style(s) == B
 
 
 def test_a_basemap_restored_from_a_bookmark_can_be_the_one_that_stays():

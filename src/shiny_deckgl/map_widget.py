@@ -188,7 +188,7 @@ _DEFAULT_CONTROLS: tuple[dict, ...] = ({"type": "navigation", "position": "top-r
 _BOOKMARK_TRANSIENT_INPUTS = (
     "_click", "_hover", "_map_click", "_map_contextmenu", "_query_result",
     "_export_result", "_has_image", "_widget_event", "_reconnected",
-    "_dark_mode", "_drag",
+    "_dark_mode", "_drag", "_style_error",
 )
 
 
@@ -527,6 +527,29 @@ class MapWidget:
         swap removes them, as with :meth:`set_style`).
         """
         return f"{self._bare_id}_dark_mode"
+
+    @property
+    def style_error_input_id(self) -> str:
+        """Shiny input set when a basemap cannot be loaded.
+
+        Value: ``{"style": url, "message": str}``, with the URL exactly as the
+        app gave it (an access key in it included). Reported once per basemap:
+        at once when the request fails or the style is invalid, after 30
+        seconds when it hangs. The map then stays blank, and native layers and
+        controls wait, until another style loads. After
+        ``set_style(diff=True)`` the old basemap stays instead, and they are
+        added at once. :meth:`current_style`, exports and bookmarks name the
+        style asked for, also when it failed. Typical use::
+
+            @reactive.effect
+            @reactive.event(input[widget.style_error_input_id])
+            async def _fallback():
+                failed = input[widget.style_error_input_id]()["style"]
+                # Not if the app moved on, or the fallback failed too (offline).
+                if failed == widget.current_style(session) and failed != CARTO_POSITRON:
+                    await widget.set_style(session, CARTO_POSITRON)
+        """
+        return f"{self._bare_id}_style_error"
 
     @property
     def reconnected_input_id(self) -> str:
@@ -1542,6 +1565,11 @@ class MapWidget:
             and new style and only applies the changes.  This preserves
             existing sources and layers that are unchanged.  Default
             ``False`` (full style replacement).
+
+        A style that cannot be loaded is reported through
+        :attr:`style_error_input_id`. Native layers and controls sent after
+        it wait until another style loads; with ``diff=True`` the old basemap
+        stays and they are added to that.
         """
         self._sync_dark_mode(session)
         try:
@@ -3146,7 +3174,7 @@ if (typeof Shiny === 'undefined') {{
     Promise.all([styleReady, effectsReady]).then(function() {{
       var effects = buildEffects(effectsData);
       if (effects) overlayProps.effects = effects;
-      if (viewsData) overlayProps.views = window.__deckgl_buildViews(viewsData);
+      if (viewsData) overlayProps.views = window.__deckgl_buildViews(viewsData, mapId);
       if (widgetsData) {{
         window.__deckgl_syncImplicitNavigation(inst, widgetsData);
         overlayProps.widgets = window.__deckgl_buildWidgets(widgetsData, mapId);

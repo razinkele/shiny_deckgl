@@ -5,6 +5,30 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and version numbers use [Semantic Versioning](https://semver.org/).
 
 ---
+## [1.20.0] — 2026-12-24
+
+### Added
+
+- `style_error_input_id`: a basemap that cannot be loaded is reported as `{style, message}`, at once
+  when the request fails or the style is invalid, and after 30 seconds when it hangs. `style` is the
+  URL as the app gave it; query strings are left out of `message`.
+
+### Changed
+
+- **The library logs MapLibre's errors to the console.** MapLibre does that itself only while nobody
+  listens for them, and the library now listens.
+
+### Fixed
+
+- **Native layers and controls sent while a basemap fails are kept** and applied when the next one
+  loads. They were thrown away after 30 seconds. After a failed `set_style(diff=True)` they are
+  applied at once, since the old basemap is still there.
+- `set_style(diff=True)` with an unchanged basemap no longer holds later layer and control calls for
+  30 seconds.
+- **`map_view(id="maplibre")` no longer misplaces layers on a globe**; deck.gl's globe view takes
+  its place until the map is flat again.
+
+---
 ## [1.19.0] — 2026-12-24
 
 ### Changed

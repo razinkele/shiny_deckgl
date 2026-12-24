@@ -127,6 +127,15 @@ browser, all without Java dependencies.
 | **Drawing demo** | Tab 7 — MapboxDraw tools, named markers with popups, spatial query, live interaction log. |
 | **Animation demo** | Tab 8 — Animated Baltic shipping tracks, GreatCircleLayer, GridLayer, speed/trail controls. |
 
+### v1.20 — When a Basemap Fails
+
+| Capability | Details |
+| --- | --- |
+| **`style_error_input_id`** | Set to `{style, message}` when a basemap cannot be loaded: at once when the request fails or the style is invalid, after 30 seconds when it hangs. |
+| **Waiting calls** | Native layers and controls sent while a basemap fails are kept and added when the next one loads. After a failed `set_style(diff=True)` the old basemap stays and they are added at once. |
+| **`set_style(diff=True)`** | An unchanged basemap no longer holds later layer and control calls for 30 seconds. |
+| **Globe** | `map_view(id="maplibre")` no longer misplaces layers on a globe. |
+
 ### v1.19 — The Map's Own View
 
 | Capability | Details |

@@ -1736,6 +1736,7 @@ class TestReconnectResync:
     def test_input_id(self):
         from shiny_deckgl import MapWidget
         assert MapWidget("m").reconnected_input_id == "m_reconnected"
+        assert MapWidget("m").style_error_input_id == "m_style_error"
 
     def test_resend_repeats_the_last_update_for_that_session(self):
         import asyncio

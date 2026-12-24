@@ -342,3 +342,29 @@ def test_a_failed_diff_to_the_basemap_already_shown_is_left_alone(page):
     report = page.evaluate("() => window.reports[0][1]")
     assert report["style"] == report["kept"] == HOST + "flaky.json"
     assert page.evaluate(_NAME_OF, "smap") == "good"
+
+
+def test_a_second_report_does_not_hide_a_failed_diff_from_the_server(page):
+    """The input holds one report: the app's handler has to read each as it comes."""
+    page.click("#diffbad")
+    page.wait_for_function("() => window.reports.length === 1", timeout=5000)
+    page.wait_for_timeout(500)
+    page.evaluate("() => Shiny.setInputValue('smap_style_error', {style: 'https://basemap.test/other.json',"
+                  " message: 'another failure', kept: null, dark: false}, {priority: 'event'})")
+    page.wait_for_timeout(500)
+    assert _server_style(page) == "light"
+
+
+def test_a_failed_diff_in_dark_mode_names_its_mode(page):
+    page.evaluate("() => document.documentElement.setAttribute('data-bs-theme', 'dark')")
+    page.wait_for_function(f"() => ({_NAME_OF})('smap') === 'dark'", timeout=10000)
+    dark = page.evaluate("() => window.__deckgl_instances.smap.currentStyle")
+    page.wait_for_timeout(500)                              # the server hears of the switch
+    page.click("#diffbad")
+    page.wait_for_function("() => window.reports.length === 1", timeout=5000)
+    report = page.evaluate("() => window.reports[0][1]")
+    assert report["dark"] is True and report["kept"] == dark
+    page.wait_for_timeout(1000)
+    assert page.evaluate(_NAME_OF, "smap") == "dark" and _server_style(page) == "dark"
+    page.evaluate("() => document.documentElement.setAttribute('data-bs-theme', 'light')")
+    page.wait_for_function(f"() => ({_NAME_OF})('smap') === 'light'", timeout=10000)

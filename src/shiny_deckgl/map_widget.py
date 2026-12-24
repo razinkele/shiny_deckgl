@@ -536,7 +536,7 @@ class MapWidget:
         "dark": bool}``, with the URL exactly as the app gave it (an access
         key in it included). Reported once per basemap: at once when the
         request fails or the style is invalid, after 30 seconds when it
-        hangs. ``dark`` says that the style had been chosen for dark mode.
+        hangs. ``dark`` says that the style was for dark mode.
 
         * **A full load that fails** leaves the map blank, and native layers
           and controls wait, until another style loads. ``kept`` is ``None``,
@@ -549,7 +549,15 @@ class MapWidget:
           between light and dark and a rebuilt map.
         * **A style that hangs** may still arrive: ``kept`` is ``None`` and
           the style asked for stays the one in force, with or without
-          ``diff``.
+          ``diff``. A ``set_style(diff=True)`` that fails for good after
+          that is reported once more, with ``kept``.
+
+        The input holds the last report only. The server takes a report over
+        when the app next calls :meth:`current_style`, :meth:`set_style`,
+        :meth:`set_dark_mode` or an export, or saves a bookmark, so a handler
+        like the one below should call :meth:`current_style` for every
+        report. Without one, a second failure can replace the report of a
+        failed diff before the server has read it.
 
         Typical use::
 
@@ -558,11 +566,11 @@ class MapWidget:
             async def _fallback():
                 report = input[widget.style_error_input_id]()
                 failed = report["style"]
+                current = widget.current_style(session)   # for every report
                 # Not after a failed diff (the old basemap is still there),
                 # not if the app moved on, and not if the fallback failed too
                 # (offline).
-                if (report.get("kept") is None and failed == widget.current_style(session)
-                        and failed != CARTO_POSITRON):
+                if report.get("kept") is None and failed == current and failed != CARTO_POSITRON:
                     await widget.set_style(session, CARTO_POSITRON)
         """
         return f"{self._bare_id}_style_error"
@@ -1452,14 +1460,17 @@ class MapWidget:
         except TypeError:
             pass
 
-    def _styles_sent(self, session: Session, style: str | None = None) -> set:
-        """The basemaps *session* may show; *style* is added to them."""
-        sent = list(self._session_value(session, "_styles_sent", ()))
-        if style is not None:
+    def _styles_sent(self, session: Session, style: Any = None) -> set:
+        """The URLs of the basemaps *session* may show; *style* is added to them."""
+        # Not under this method's name: for a session that cannot be weakly
+        # referenced, _remember() sets an attribute of the widget.
+        sent = list(self._session_value(session, "_sent_styles", ()))
+        if isinstance(style, str):
             # The last few will do: a failed diff goes back to a recent one.
             sent = [s for s in sent if s != style][-31:] + [style]
-            self._remember(session, "_styles_sent", sent)
-        return {self.style, self.dark_style, *sent}
+            self._remember(session, "_sent_styles", sent)
+        # A basemap given as a dict has no name a report could go back to.
+        return {s for s in (self.style, self.dark_style, *sent) if isinstance(s, str)}
 
     def _sync_browser(self, session: Session | None) -> None:
         """What the browser did by itself since the server last looked."""

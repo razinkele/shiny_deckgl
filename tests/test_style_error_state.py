@@ -51,7 +51,18 @@ def test_a_failed_diff_goes_back_to_the_basemap_that_stays():
     assert json.loads(w.to_json([], session=s))["style"] == A
     html = w.to_html([], session=s)
     assert A in html and B not in html
-    assert w.current_style() == A                       # other sessions are untouched
+
+
+def test_going_back_stays_in_the_session_that_was_told():
+    w = MapWidget("m", style=A)
+    s, error, _ = _session()
+    other = _session()[0]
+    for session in (s, other):
+        asyncio.run(w.set_style(session, C))
+        asyncio.run(w.set_style(session, B, diff=True))
+    error.value = _failed(B, C)                         # not the constructed style
+    assert w.current_style(s) == C
+    assert w.current_style(other) == B and w.current_style() == A
 
 
 def test_a_failed_full_load_stays_the_style_in_force():
@@ -174,3 +185,61 @@ def test_the_browser_cannot_name_a_basemap_the_app_never_chose():
     asyncio.run(w.set_style(s, C, diff=True))
     error.value = _failed(C, B)                         # B was the app's own choice before
     assert w.current_style(s) == B
+
+
+# What the server remembers about the styles it sent must not get in its own way.
+
+def test_a_session_that_cannot_be_weakly_referenced_can_change_style_twice():
+    async def _send(handler, payload):
+        sent.append(payload["style"])
+
+    sent = []
+    s = types.SimpleNamespace(send_custom_message=_send)
+    w = MapWidget("m", style=A)
+    asyncio.run(w.set_style(s, B))
+    asyncio.run(w.set_style(s, C, diff=True))
+    assert sent == [B, C] and callable(w._styles_sent)
+    asyncio.run(MapWidget("m", style=A).set_style(_FakeSession(), B))
+
+
+def test_a_basemap_given_as_a_dict_is_still_sent():
+    style = {"version": 8, "sources": {}, "layers": []}
+    w = MapWidget("m", style=A)
+    s, error, _ = _session()
+    asyncio.run(w.set_style(s, style))
+    assert s.messages[-1][1]["style"] == style and w.current_style(s) == style
+    asyncio.run(w.set_style(s, B, diff=True))
+    error.value = _failed(B, A)
+    assert w.current_style(s) == A
+
+
+def test_a_basemap_restored_from_a_bookmark_can_be_the_one_that_stays():
+    w = MapWidget("m", style=A, dark_style=DARK)
+    s, error, _ = _session()
+    asyncio.run(w._restore_styles(s, {"light": C, "dark": DARK}, False))
+    assert w.current_style(s) == C
+    asyncio.run(w.set_style(s, B, diff=True))
+    error.value = _failed(B, C)
+    assert w.current_style(s) == C
+
+
+def test_only_the_last_few_styles_are_remembered():
+    w = MapWidget("m", style=A)
+    s, error, _ = _session()
+    asyncio.run(w.set_style(s, C))
+    for n in range(40):
+        asyncio.run(w.set_style(s, f"https://x.test/{n}.json", diff=True))
+    error.value = _failed("https://x.test/39.json", C)          # C was sent too long ago
+    assert w.current_style(s) == "https://x.test/39.json"
+    error.value = _failed("https://x.test/39.json", "https://x.test/30.json")
+    assert w.current_style(s) == "https://x.test/30.json"
+
+
+def test_a_diff_that_hung_and_then_failed_goes_back_with_the_second_report():
+    w = MapWidget("m", style=A)
+    s, error, _ = _session()
+    asyncio.run(w.set_style(s, B, diff=True))
+    error.value = {"style": B, "message": "Not loaded within 30 seconds", "kept": None, "dark": False}
+    assert w.current_style(s) == B
+    error.value = _failed(B, A)
+    assert w.current_style(s) == A

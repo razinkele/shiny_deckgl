@@ -104,7 +104,8 @@ def server(input, output, session):
     async def _fallback():
         report = input[m.style_error_input_id]()
         failed = report["style"]
-        if report.get("kept") is None and failed == m.current_style(session) and failed != CHOSEN:
+        current = m.current_style(session)
+        if report.get("kept") is None and failed == current and failed != CHOSEN:
             await m.set_style(session, CHOSEN)
 
     @reactive.effect

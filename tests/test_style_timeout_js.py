@@ -7,7 +7,8 @@ from pathlib import Path
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from _js_harness import extract_function, extract_var, requires_node, run_js  # noqa: E402
 
-_NAMES = ("isStyleReady", "styleIsLoaded", "whenStyleReady", "reportStyleError", "settleStyleChange", "applyStyle",
+_NAMES = ("isStyleReady", "styleIsLoaded", "whenStyleReady", "styleIsForDark", "reportStyleError",
+          "settleStyleChange", "applyStyle", "applyDarkMode",
           "onMapError", "isStyleRequestError", "noteShownStyle", "keepShownStyle")
 _FAKES = r"""
 console.warn = console.error = function () {};
@@ -18,6 +19,8 @@ function setTimeout(fn, ms) { timers.push([fn, ms]); return timers.length; }
 function clearTimeout(id) { if (id) timers[id - 1] = null; }
 var Shiny = { setInputValue: function (n, v) { reports.push([n, v]); } };
 function resetNativeLayers() {}
+function syncThemeButtons() {}
+function applyWidgetTheme() {}
 var handlers = {};
 var map = {
   style: { _loaded: true },
@@ -198,12 +201,14 @@ def test_a_diff_maplibre_gave_up_and_loaded_whole_leaves_no_basemap_when_it_fail
     got = _js("""
         diffToB();
         map.opts.transformStyle({}, {});
+        map.style = { _loaded: false };                     // the rebuild, still inside setState()
         micro.splice(0).forEach(function (f) { f(); });
-        map.style = { _loaded: false };                     // the rebuild
+        var shown = inst.shownStyle;
         map.opts.transformStyle({}, {});
         onMapError('m', map, { style: map.style, error: new Error('layers: array expected') });
-        return state();""")
-    assert got["current"] == B and got["reports"][0][1]["kept"] is None
+        return [shown, state()];""")
+    assert got[0] == A                                      # not on the map before it has loaded
+    assert got[1]["current"] == B and got[1]["reports"][0][1]["kept"] is None
 
 
 @requires_node
@@ -218,10 +223,25 @@ def test_a_basemap_given_as_a_dict_stays_in_force_without_a_name():
 
 
 @requires_node
-def test_a_diff_that_fails_after_it_was_reported_as_hanging_is_not_undone_behind_the_servers_back():
-    """One report per basemap: the server was told it hangs, and would not hear of the undo."""
-    got = _js("diffToB(); expire(); onMapError('m', map, notFound()); return state();")
-    assert got["current"] == got["light"] == B and len(got["reports"]) == 1
+def test_a_diff_that_fails_for_good_after_it_was_reported_as_hanging_is_reported_once_more():
+    """Else the failed style stayed in force on both sides, with the old basemap on the map."""
+    got = _js("""
+        diffToB(); expire();
+        onMapError('m', map, notFound()); onMapError('m', map, notFound());
+        return state();""")
+    assert got["current"] == got["light"] == A
+    assert [r[1]["kept"] for r in got["reports"]] == [None, A]
+
+
+@requires_node
+def test_a_full_load_that_hangs_and_then_fails_is_reported_once():
+    got = _js("""
+        inst.currentStyle = inst.shownStyle = A;
+        applyStyle(inst, B, false, 'lightStyle');
+        expire();
+        onMapError('m', map, { style: map.style, error: new Error('Not Found') });
+        return reports.length;""")
+    assert got == 1
 
 
 @requires_node
@@ -234,3 +254,21 @@ def test_the_report_names_the_mode_the_style_was_chosen_for():
         onMapError('m', map, notFound());
         return reports.map(function (r) { return r[1].dark; });""")
     assert got == [False, True]
+
+
+@requires_node
+def test_the_mode_is_also_named_for_a_style_that_hangs_or_comes_with_the_theme():
+    got = _js("""
+        var C = 'https://x.test/c.json';
+        inst.currentStyle = inst.lightStyle = inst.shownStyle = A; inst.darkStyle = B;
+        applyDarkMode(inst, 'm', true);                             // the theme switch loads B whole
+        onMapError('m', map, { style: map.style, error: new Error('Not Found') });
+        map.style = { _loaded: true }; hangs = true;
+        applyStyle(inst, C, true, 'darkStyle'); expire();           // set_style() in dark mode
+        inst._styleChange = undefined; inst._styleErrorReported = false;
+        reportStyleError(inst, 'm', 'the first basemap of a dark page');
+        inst.dark = false; inst._styleErrorReported = false;
+        reportStyleError(inst, 'm', 'the first basemap of a light page');
+        return reports.filter(function (r) { return r[0] === 'm_style_error'; })
+                      .map(function (r) { return r[1].dark; });""")
+    assert got == [True, True, True, False]

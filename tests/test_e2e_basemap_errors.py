@@ -71,9 +71,10 @@ def test_a_basemap_that_fails_is_reported_once(page, name):
     assert reports[0][1]["style"] == HOST + name and reports[0][1]["message"]
 
 
-def test_a_failed_diff_keeps_the_old_basemap_and_runs_waiting_calls(page):
+@pytest.mark.parametrize("name", ["missing.json", "broken.json"])
+def test_a_failed_diff_keeps_the_old_basemap_and_runs_waiting_calls(page, name):
     before = page.evaluate(_NAME)
-    page.evaluate(_SEND, [_style("missing.json", diff=True), ["deck_add_control", {"controlType": "scale"}]])
+    page.evaluate(_SEND, [_style(name, diff=True), ["deck_add_control", {"controlType": "scale"}]])
     page.wait_for_selector("#dmap .maplibregl-ctrl-scale", state="attached", timeout=5000)
     assert page.evaluate(_NAME) == before
     assert len(page.evaluate("() => window.reports")) == 1
@@ -129,3 +130,12 @@ def test_the_maps_own_view_steps_aside_on_a_globe(tmp_path):
             pg.evaluate("(type) => window.__deckgl_instances.m.map.setProjection({type})", projection)
             pg.wait_for_timeout(1200)
             assert pg.evaluate(state) == [1, repeat, True], projection
+
+
+def test_the_same_basemap_as_a_diff_is_no_failure(page):
+    page.evaluate(_SEND, [_style("good.json")])
+    page.wait_for_function(f"() => ({_NAME})() === 'good'", timeout=5000)
+    page.evaluate(_SEND, [_style("good.json", diff=True)])
+    page.wait_for_timeout(1000)
+    page.evaluate("() => window.__deckgl_instances.dmap.map.fire('error', {error: new Error('not a basemap')})")
+    assert page.evaluate("() => window.reports") == []

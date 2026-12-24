@@ -62,3 +62,13 @@ def test_a_basemap_that_loads_in_time_is_not_reported():
 def test_the_message_does_not_repeat_an_access_token():
     got = _js("reportStyleError(inst, 'm', 'Not Found: https://x.test/s?access_token=secret&a=1'); return reports[0][1].message;")
     assert got == "Not Found: https://x.test/s?access_token=...&a=1"
+
+
+@requires_node
+def test_a_diff_that_ends_quietly_is_not_a_failure():
+    """An unchanged style brings no event at all, and the map is fine."""
+    got = _js("""
+        applyStyle(inst, 'https://ok.test/s.json', true);
+        expire();
+        return { reports: reports, pending: inst._styleDiffPending, changing: map._deckStyleChanging };""")
+    assert got == {"reports": [], "pending": False, "changing": False}

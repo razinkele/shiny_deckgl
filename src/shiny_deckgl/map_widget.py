@@ -541,7 +541,9 @@ class MapWidget:
             @reactive.effect
             @reactive.event(input[widget.style_error_input_id])
             async def _fallback():
-                await widget.set_style(session, CARTO_POSITRON)
+                failed = input[widget.style_error_input_id]()["style"]
+                if failed != CARTO_POSITRON:        # else: offline, do not loop
+                    await widget.set_style(session, CARTO_POSITRON)
         """
         return f"{self._bare_id}_style_error"
 
@@ -1559,6 +1561,10 @@ class MapWidget:
             and new style and only applies the changes.  This preserves
             existing sources and layers that are unchanged.  Default
             ``False`` (full style replacement).
+
+        A style that cannot be loaded is reported through
+        :attr:`style_error_input_id`. Native layers and controls sent after
+        it wait until another style loads.
         """
         self._sync_dark_mode(session)
         try:

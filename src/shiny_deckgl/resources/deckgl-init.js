@@ -1038,17 +1038,25 @@
 
   // MapLibre fires 'error' for tiles, sprites and glyphs too. Only a style that
   // is not loaded and has no source or tile to blame is a failed basemap. A
-  // failed diff leaves the old style loaded, and its event names no style.
+  // failed diff leaves the old style loaded and its event names no style, so
+  // there the error must come from the style's own request.
   function onMapError(mapId, map, e) {
     // MapLibre logs errors itself only while nobody listens for them.
     console.error((e && e.error) || e);
     var instance = mapInstances[mapId];
     if (!instance || instance.map !== map || !e || e.sourceId || e.tile) return;
-    var failedDiff = !e.style && !!instance._styleDiffPending;
+    var failedDiff = !e.style && !!instance._styleDiffPending && isStyleRequestError(e.error, instance.currentStyle);
     var failedLoad = e.style && e.style === map.style && !map.style._loaded;
     if (!failedDiff && !failedLoad) return;
     settleStyleChange(instance);
     reportStyleError(instance, mapId, (e.error && e.error.message) || 'Unknown error');
+  }
+
+  function isStyleRequestError(error, style) {
+    if (!error || typeof style !== 'string') return false;
+    if (error.name === 'SyntaxError') return true;       // not JSON
+    // The request may carry an access token after the app's URL.
+    try { return String(error.url || '').indexOf(new URL(style, document.baseURI).href) === 0; } catch (err) { return false; }
   }
 
   // Ends a style change that will bring no 'style.load'.
@@ -3589,13 +3597,16 @@
     instance._styleChangeTimeout = setTimeout(function () {
       instance._styleChangeTimeout = null;
       instance._styleLoadHandler = null;
+      instance._styleDiffPending = false;
       if (instance.map._deckStyleChanging) {
         instance.map._deckStyleChanging = false;
-        if (instance.map._deckStyleDrainFn && isStyleReady(instance.map)) {
-          // No 'style.load' came (e.g. a diff), but the style is usable:
-          // run the queued calls rather than throwing them away.
-          console.warn('[shiny_deckgl] No style.load within 30s; running queued calls against the current style');
-          instance.map._deckStyleDrainFn();
+        if (isStyleReady(instance.map)) {
+          // No 'style.load' came (a diff that changed nothing), but the style
+          // is usable: run the calls that waited.
+          if (instance.map._deckStyleDrainFn) {
+            console.warn('[shiny_deckgl] No style.load within 30s; running queued calls against the current style');
+            instance.map._deckStyleDrainFn();
+          }
         } else {
           reportStyleError(instance, instance.map.getContainer().id, 'Not loaded within 30 seconds');
         }

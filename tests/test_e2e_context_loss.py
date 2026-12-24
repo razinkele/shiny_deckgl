@@ -28,6 +28,8 @@ _LOSE = """(id) => { const c = document.querySelector('#' + id + ' canvas.maplib
   const ext = gl.getExtension('WEBGL_lose_context'); ext.loseContext(); return true; }"""
 _LOST = """(id) => { const c = document.querySelector('#' + id + ' canvas.maplibregl-canvas');
   const gl = c && (c.getContext('webgl2') || c.getContext('webgl')); return gl ? gl.isContextLost() : null; }"""
+# The native source and layer of the app.
+_ZONES = "(id) => { const m = window.__deckgl_instances[id].map; return !!(m.getSource('zones') && m.getLayer('zones')); }"
 
 
 @pytest.fixture(scope="module")
@@ -41,6 +43,7 @@ def page():
 def test_visible_map_is_rebuilt_with_layers_and_camera(page):
     m = MapWidgetController(page, "amap")
     m.expect_layers(["pts"])
+    page.wait_for_function(_ZONES, arg="amap", timeout=10000)
     m.jump_to(23.0, 57.5, 7.5)
     m.expect_zoom(7.5)
     page.evaluate(_LOSE, "amap")
@@ -52,6 +55,9 @@ def test_visible_map_is_rebuilt_with_layers_and_camera(page):
     m.expect_zoom(7.5)
     assert page.evaluate(_LOST, "amap") is False
     page.wait_for_function("() => document.getElementById('events').innerText.includes('amap:webgl-context-lost')", timeout=5000)
+    # The app's handler added its native layer again, and sent the deck.gl state twice without harm.
+    page.wait_for_function(_ZONES, arg="amap", timeout=10000)
+    m.expect_layers(["pts"])
 
 
 def test_hidden_map_is_rebuilt_when_its_tab_is_shown(page):
@@ -59,6 +65,7 @@ def test_hidden_map_is_rebuilt_when_its_tab_is_shown(page):
     mb = MapWidgetController(page, "bmap")
     mb.wait_ready()
     mb.expect_layers(["pts_b"])
+    page.wait_for_function(_ZONES, arg="bmap", timeout=10000)
     page.click("a.nav-link:has-text('A')")
     page.wait_for_timeout(300)
     page.evaluate(_LOSE, "bmap")                       # lost while hidden
@@ -69,3 +76,7 @@ def test_hidden_map_is_rebuilt_when_its_tab_is_shown(page):
     mb.wait_ready()
     mb.expect_layers(["pts_b"])
     assert page.evaluate(_LOST, "bmap") is False
+    # Nothing adds this map's native layer again: a rebuilt map has none.
+    page.wait_for_function("() => document.getElementById('events').innerText.includes('bmap:webgl-context-lost')", timeout=5000)
+    page.wait_for_timeout(1500)
+    assert page.evaluate(_ZONES, "bmap") is False

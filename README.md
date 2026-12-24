@@ -127,6 +127,15 @@ browser, all without Java dependencies.
 | **Drawing demo** | Tab 7 — MapboxDraw tools, named markers with popups, spatial query, live interaction log. |
 | **Animation demo** | Tab 8 — Animated Baltic shipping tracks, GreatCircleLayer, GridLayer, speed/trail controls. |
 
+### v1.21 — Shiny 1.10 & the Basemap That Stays
+
+| Capability | Details |
+| --- | --- |
+| **Shiny ≥ 1.10** | Shiny 1.10.0 is the minimum (was 1.7.0), and the code that only older Shiny needed is gone. `await widget.rpc(...)` works inside a reactive effect on every supported Shiny. |
+| **Failed `set_style(diff=True)`** | The basemap still on the map is the one in force again: for `current_style()`, exports, bookmarks, a switch between light and dark and a map rebuilt after a lost WebGL context. |
+| **`style_error_input_id`** | The report also carries `kept` (the basemap that stayed, else `None`) and `dark`. A diff that hangs and then fails for good is reported once more. The example handler acts only when `kept` is `None`, and calls `current_style()` for every report. |
+| **`reconnected_input_id`** | The docstring covers the rebuild after a lost WebGL context, and that native sources and layers have to be added again. |
+
 ### v1.20 — When a Basemap Fails
 
 | Capability | Details |

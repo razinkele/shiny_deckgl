@@ -1038,14 +1038,17 @@
 
   // MapLibre fires 'error' for tiles, sprites and glyphs too. Only a style that
   // is not loaded and has no source or tile to blame is a failed basemap. A
-  // failed diff leaves the old style loaded and its event names no style, so
-  // there the error must come from the style's own request.
+  // failed diff leaves the old style loaded, so there the error must come from
+  // the new style's request, or from validating it (which names no URL, as a
+  // sprite error does).
   function onMapError(mapId, map, e) {
     // MapLibre logs errors itself only while nobody listens for them.
     console.error((e && e.error) || e);
     var instance = mapInstances[mapId];
     if (!instance || instance.map !== map || !e || e.sourceId || e.tile) return;
-    var failedDiff = !e.style && !!instance._styleDiffPending && isStyleRequestError(e.error, instance.currentStyle);
+    var failedDiff = !!instance._styleDiffPending && (e.style
+      ? e.style === map.style && !!e.error && !e.error.url
+      : isStyleRequestError(e.error, instance.currentStyle));
     var failedLoad = e.style && e.style === map.style && !map.style._loaded;
     if (!failedDiff && !failedLoad) return;
     settleStyleChange(instance);
@@ -1055,8 +1058,11 @@
   function isStyleRequestError(error, style) {
     if (!error || typeof style !== 'string') return false;
     if (error.name === 'SyntaxError') return true;       // not JSON
-    // The request may carry an access token after the app's URL.
-    try { return String(error.url || '').indexOf(new URL(style, document.baseURI).href) === 0; } catch (err) { return false; }
+    if (!error.url) return false;
+    // Either may be relative, and the request may add an access token.
+    try {
+      return new URL(error.url, document.baseURI).href.indexOf(new URL(style, document.baseURI).href) === 0;
+    } catch (err) { return false; }
   }
 
   // Ends a style change that will bring no 'style.load'.

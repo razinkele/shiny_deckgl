@@ -58,7 +58,7 @@ def page(app):
 
 
 def _style(name, **kwargs):
-    return ["deck_set_style", {"style": HOST + name, **kwargs}]
+    return ["deck_set_style", {"style": name if name.startswith("/") else HOST + name, **kwargs}]
 
 
 @pytest.mark.parametrize("name", ["missing.json", "broken.json", "invalid.json"])
@@ -71,7 +71,7 @@ def test_a_basemap_that_fails_is_reported_once(page, name):
     assert reports[0][1]["style"] == HOST + name and reports[0][1]["message"]
 
 
-@pytest.mark.parametrize("name", ["missing.json", "broken.json"])
+@pytest.mark.parametrize("name", ["missing.json", "broken.json", "invalid.json", "/missing-style.json"])
 def test_a_failed_diff_keeps_the_old_basemap_and_runs_waiting_calls(page, name):
     before = page.evaluate(_NAME)
     page.evaluate(_SEND, [_style(name, diff=True), ["deck_add_control", {"controlType": "scale"}]])
@@ -139,3 +139,19 @@ def test_the_same_basemap_as_a_diff_is_no_failure(page):
     page.wait_for_timeout(1000)
     page.evaluate("() => window.__deckgl_instances.dmap.map.fire('error', {error: new Error('not a basemap')})")
     assert page.evaluate("() => window.reports") == []
+
+
+def test_a_first_basemap_that_hangs_is_reported(tmp_path):
+    out = tmp_path / "page.html"
+    MapWidget("m", style=HOST + "never.json").to_html([], path=out)
+
+    def _before(pg):
+        pg.route(HOST + "**", lambda route: None)           # never answered
+        pg.clock.install()
+    with browser_page(out.as_uri(), "#m .maplibregl-canvas", before_load=_before) as pg:
+        pg.wait_for_function("() => window.__deckgl_instances?.m", timeout=20000)
+        pg.evaluate(_WATCH)
+        pg.clock.fast_forward(29000)
+        assert pg.evaluate("() => window.reports") == []
+        pg.clock.fast_forward(2000)
+        assert [r[1]["message"] for r in pg.evaluate("() => window.reports")] == ["Not loaded within 30 seconds"]

@@ -123,3 +123,54 @@ def test_a_bookmark_after_a_failed_diff_names_the_basemap_that_stays():
     hooks[0](state)
     assert state.values["m"]["style"] == A
     assert state.values["m"]["styles"] == {"light": A, "dark": DARK}
+
+
+# The report names the mode the style was chosen for: the session may be in the other one by now.
+
+def test_a_late_report_repairs_its_own_mode_after_a_request_in_the_other():
+    w = MapWidget("m", style=A, dark_style=DARK)
+    s, error, _ = _session()
+    asyncio.run(w.set_style(s, B, diff=True))           # for light mode
+    asyncio.run(w.set_dark_mode(s, True))
+    asyncio.run(w.set_style(s, C))                      # for dark mode
+    error.value = {**_failed(B, A), "dark": False}
+    assert w.current_style(s) == C
+    asyncio.run(w.set_dark_mode(s, False))
+    assert w.current_style(s) == A
+
+
+def test_a_late_report_leaves_the_same_url_alone_in_the_other_mode():
+    w = MapWidget("m", style=A, dark_style=DARK)
+    s, error, _ = _session()
+    asyncio.run(w.set_style(s, B, diff=True))           # for light mode: fails
+    asyncio.run(w.set_dark_mode(s, True))
+    asyncio.run(w.set_style(s, B))                      # for dark mode: the app's choice
+    error.value = {**_failed(B, A), "dark": False}
+    assert w.current_style(s) == B
+    asyncio.run(w.set_dark_mode(s, False))
+    assert w.current_style(s) == A
+    asyncio.run(w.set_dark_mode(s, True))
+    assert w.current_style(s) == B
+
+
+def test_a_failed_dark_style_goes_back_in_dark_mode_only():
+    w = MapWidget("m", style=A, dark_style=DARK)
+    s, error, _ = _session()
+    asyncio.run(w.set_dark_mode(s, True))
+    asyncio.run(w.set_style(s, B, diff=True))
+    error.value = {**_failed(B, DARK), "dark": True}
+    assert w.current_style(s) == DARK
+    asyncio.run(w.set_dark_mode(s, False))
+    assert w.current_style(s) == A
+
+
+def test_the_browser_cannot_name_a_basemap_the_app_never_chose():
+    """Exports and bookmarks carry the style on to other readers."""
+    w = MapWidget("m", style=A)
+    s, error, _ = _session()
+    asyncio.run(w.set_style(s, B, diff=True))
+    error.value = _failed(B, "https://elsewhere.test/style.json")
+    assert w.current_style(s) == B
+    asyncio.run(w.set_style(s, C, diff=True))
+    error.value = _failed(C, B)                         # B was the app's own choice before
+    assert w.current_style(s) == B

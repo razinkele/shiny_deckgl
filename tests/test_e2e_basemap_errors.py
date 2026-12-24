@@ -263,6 +263,7 @@ def test_the_report_names_the_basemap_that_stays(page):
     page.evaluate(_SEND, [_style("missing.json", diff=True)])
     page.wait_for_function("() => window.reports.length === 1", timeout=5000)
     assert page.evaluate("() => window.reports[0][1].kept") == light
+    assert page.evaluate("() => window.reports[0][1].dark") is False
     assert page.evaluate(_STYLES, "dmap") == [light, light]
     page.evaluate(_SEND, [_style("missing.json")])                  # a full load leaves no basemap
     page.wait_for_function("() => window.reports.length === 2", timeout=5000)

@@ -10,7 +10,8 @@ and version numbers use [Semantic Versioning](https://semver.org/).
 ### Added
 
 - `style_error_input_id` reports `kept`: the URL of the basemap a failed `set_style(diff=True)` left
-  on the map, `None` after a failed full load or a style that hangs.
+  on the map, `None` after a failed full load or a style that hangs. It also reports `dark`: whether
+  the style had been chosen for dark mode.
 
 ### Fixed
 

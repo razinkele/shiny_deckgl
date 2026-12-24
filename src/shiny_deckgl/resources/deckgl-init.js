@@ -1013,7 +1013,7 @@
 
   // Tell the app, once per basemap, that it could not be loaded. Calls that
   // wait for a style stay queued and run on the next one that loads.
-  function reportStyleError(instance, mapId, message, kept) {
+  function reportStyleError(instance, mapId, message, kept, forDark) {
     if (instance._styleErrorReported) return false;
     instance._styleErrorReported = true;
     var style = typeof instance.currentStyle === 'string' ? instance.currentStyle : null;
@@ -1022,7 +1022,9 @@
       // No query strings, of relative URLs either: they may hold an access key.
       style: style, message: String(message).replace(/([^\s?]*[\/.][^\s?]*)\?\S*/g, '$1'),
       // The basemap a diff that failed left on the map, if it has a URL.
-      kept: typeof kept === 'string' ? kept : null
+      kept: typeof kept === 'string' ? kept : null,
+      // The mode the style was chosen for: the server keeps a choice for each.
+      dark: !!forDark
     }, { priority: 'event' });
     return true;
   }
@@ -1062,7 +1064,8 @@
     // up and loaded the style whole.
     var kept = change.diff && styleIsLoaded(map) ? instance.shownStyle : null;
     settleStyleChange(instance);
-    var told = reportStyleError(instance, mapId, (e.error && e.error.message) || 'Unknown error', kept);
+    var told = reportStyleError(instance, mapId, (e.error && e.error.message) || 'Unknown error', kept,
+                                change.choice === 'darkStyle');
     // Only together with the report: the server goes back by what it says.
     if (told && kept) keepShownStyle(instance, change);
   }

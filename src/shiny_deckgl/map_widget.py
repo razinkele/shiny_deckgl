@@ -532,10 +532,11 @@ class MapWidget:
     def style_error_input_id(self) -> str:
         """Shiny input set when a basemap cannot be loaded.
 
-        Value: ``{"style": url, "message": str, "kept": url | None}``, with
-        the URL exactly as the app gave it (an access key in it included).
-        Reported once per basemap: at once when the request fails or the
-        style is invalid, after 30 seconds when it hangs.
+        Value: ``{"style": url, "message": str, "kept": url | None,
+        "dark": bool}``, with the URL exactly as the app gave it (an access
+        key in it included). Reported once per basemap: at once when the
+        request fails or the style is invalid, after 30 seconds when it
+        hangs. ``dark`` says that the style had been chosen for dark mode.
 
         * **A full load that fails** leaves the map blank, and native layers
           and controls wait, until another style loads. ``kept`` is ``None``,
@@ -1004,6 +1005,7 @@ class MapWidget:
             if not chosen or chosen == self._session_value(session, f"_{key}_choice", default):
                 continue
             self._remember(session, f"_{key}_choice", chosen)
+            self._styles_sent(session, chosen)
             await session.send_custom_message("deck_set_style", {
                 "id": self.id, "style": chosen, "diff": False, "forDark": key == "dark",
             })
@@ -1433,17 +1435,31 @@ class MapWidget:
             return
         self._remember(session, "_style_report", report)
         failed, kept = report.get("style"), report.get("kept")
-        if not (isinstance(failed, str) and isinstance(kept, str) and kept):
+        # Only back to a basemap this session was sent: exports and bookmarks
+        # carry the style on to other readers.
+        if not (isinstance(failed, str) and isinstance(kept, str) and kept in self._styles_sent(session)):
             return
-        # Two steps: the session may have changed mode since it asked.
-        asked = self._session_value(session, "_style_asked", None)
-        if asked and asked[0] == failed and self._session_value(session, asked[1], None) == failed:
-            self._remember(session, asked[1], kept)
+        # The report names the mode the style was chosen for; the session may
+        # be in the other one by now, with the same URL chosen there.
+        for_dark = bool(report.get("dark")) and bool(self.dark_style)
+        choice = "_dark_choice" if for_dark else "_light_choice"
+        if self._session_value(session, choice, None) == failed:
+            self._remember(session, choice, kept)
+        in_dark = bool(self._session_value(session, "_dark", False)) and bool(self.dark_style)
         try:
-            if self._session_styles.get(session) == failed:
+            if in_dark == for_dark and self._session_styles.get(session) == failed:
                 self._session_styles[session] = kept
         except TypeError:
             pass
+
+    def _styles_sent(self, session: Session, style: str | None = None) -> set:
+        """The basemaps *session* may show; *style* is added to them."""
+        sent = list(self._session_value(session, "_styles_sent", ()))
+        if style is not None:
+            # The last few will do: a failed diff goes back to a recent one.
+            sent = [s for s in sent if s != style][-31:] + [style]
+            self._remember(session, "_styles_sent", sent)
+        return {self.style, self.dark_style, *sent}
 
     def _sync_browser(self, session: Session | None) -> None:
         """What the browser did by itself since the server last looked."""
@@ -1649,9 +1665,9 @@ class MapWidget:
         # The style a later set_dark_mode() switches back to (the client does
         # the same): the dark one while this session is dark, else the light one.
         dark = bool(self._session_value(session, "_dark", False))
-        choice = "_dark_choice" if dark and self.dark_style else "_light_choice"
-        self._remember(session, choice, style)
-        self._remember(session, "_style_asked", (style, choice))
+        self._remember(session, "_dark_choice" if dark and self.dark_style else "_light_choice",
+                       style)
+        self._styles_sent(session, style)
         await session.send_custom_message("deck_set_style", {
             "id": self.id,
             "style": style,

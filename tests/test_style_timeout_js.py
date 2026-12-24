@@ -222,3 +222,15 @@ def test_a_diff_that_fails_after_it_was_reported_as_hanging_is_not_undone_behind
     """One report per basemap: the server was told it hangs, and would not hear of the undo."""
     got = _js("diffToB(); expire(); onMapError('m', map, notFound()); return state();")
     assert got["current"] == got["light"] == B and len(got["reports"]) == 1
+
+
+@requires_node
+def test_the_report_names_the_mode_the_style_was_chosen_for():
+    got = _js("""
+        diffToB(); onMapError('m', map, notFound());
+        inst._styleErrorReported = false;
+        inst.currentStyle = inst.darkStyle = inst.shownStyle = A;
+        inst.darkStyle = B; applyStyle(inst, B, true, 'darkStyle');
+        onMapError('m', map, notFound());
+        return reports.map(function (r) { return r[1].dark; });""")
+    assert got == [False, True]

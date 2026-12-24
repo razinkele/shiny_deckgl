@@ -3621,7 +3621,8 @@
       // MapLibre calls transformStyle once the new style is there, and then
       // validates and applies it in the same task.
       styleOpts.transformStyle = function (previous, next) {
-        if (instance._styleChange === change) {
+        // Once: a diff it cannot apply, MapLibre loads whole and asks again.
+        if (instance._styleChange === change && !change.arrived) {
           change.arrived = change.validating = true;
           queueMicrotask(function () {
             change.validating = false;

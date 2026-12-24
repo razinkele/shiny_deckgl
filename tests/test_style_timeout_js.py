@@ -104,3 +104,19 @@ def test_a_diff_that_hangs_is_reported_and_waiting_calls_run_on_the_old_basemap(
         expire();
         return { before: before, ran: ran, reports: reports.length };""")
     assert got == {"before": 0, "ran": ["layer"], "reports": 1}
+
+
+@requires_node
+def test_a_diff_maplibre_rebuilds_from_scratch_is_validated_once():
+    """It cannot apply the diff, loads the style whole and asks transformStyle again."""
+    got = _js("""
+        var opts; map.setStyle = function (s, o) { opts = o; };
+        applyStyle(inst, 'https://ok.test/s.json', true);
+        opts.transformStyle({}, {}); micro.splice(0).forEach(function (f) { f(); });
+        map.style = { _loaded: false };
+        var seen = [];
+        whenStyleReady(map, function () { seen.push(inst._styleChange.validating); });
+        opts.transformStyle({}, {});
+        map.style._loaded = true; fire('style.load');
+        return seen;""")
+    assert got == [False]

@@ -155,3 +155,48 @@ def test_a_first_basemap_that_hangs_is_reported(tmp_path):
         assert pg.evaluate("() => window.reports") == []
         pg.clock.fast_forward(2000)
         assert [r[1]["message"] for r in pg.evaluate("() => window.reports")] == ["Not loaded within 30 seconds"]
+
+
+def _hold(page):
+    """A diff whose request is left open; returns the list its route arrives in."""
+    held = []
+    page.route(HOST + "held.json", lambda route: held.append(route))
+    page.evaluate(_SEND, [_style("held.json", diff=True)])
+    for _ in range(50):
+        if held:
+            return held
+        page.wait_for_timeout(100)
+    raise AssertionError("the basemap was not requested")
+
+
+def test_other_events_do_not_hide_a_diff_that_fails_later(page):
+    held = _hold(page)
+    page.evaluate("() => window.__deckgl_instances.dmap.map.fire('styledata')")     # e.g. a late sprite
+    held[0].fulfill(status=404, body="no", headers={"access-control-allow-origin": "*"})
+    page.wait_for_function("() => window.reports.length === 1", timeout=5000)
+
+
+def test_errors_of_the_old_basemap_are_not_blamed_on_a_waiting_diff(page):
+    held = _hold(page)
+    page.evaluate("""() => { const m = window.__deckgl_instances.dmap.map;
+      m.style.fire('error', {error: new Error('sprite of the old basemap')});
+      m.fire('error', {error: new Error('something else')}); }""")
+    page.wait_for_timeout(300)
+    assert page.evaluate("() => window.reports") == []
+    held[0].fulfill(status=200, body=json.dumps(GOOD), headers={"access-control-allow-origin": "*"})
+    page.wait_for_timeout(500)
+    assert page.evaluate("() => window.reports") == []
+
+
+def test_an_unchanged_diff_does_not_hold_later_calls(page):
+    page.evaluate(_SEND, [_style("good.json")])
+    page.wait_for_function(f"() => ({_NAME})() === 'good'", timeout=5000)
+    page.evaluate(_SEND, [_style("good.json", diff=True), ["deck_add_control", {"controlType": "scale"}]])
+    page.wait_for_selector("#dmap .maplibregl-ctrl-scale", state="attached", timeout=5000)      # took 30 s
+
+
+def test_a_diff_after_a_failed_basemap_loads(page):
+    page.evaluate(_SEND, [_style("missing.json")])
+    page.wait_for_function("() => window.reports.length", timeout=5000)
+    page.evaluate(_SEND, [_style("good.json", diff=True)])
+    page.wait_for_function(f"() => ({_NAME})() === 'good'", timeout=5000)

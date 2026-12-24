@@ -4,8 +4,6 @@ normaliseProjection: deck.gl 9.4 throws on every render for a MapLibre
 projection other than mercator/globe.
 syncImplicitNavigation: our default NavigationControl paints over deck's
 Zoom/Compass widgets in the same corner.
-settleDiffStyle: set_style(diff=True) fires no 'style.load', so the style
-guard stalled every native-layer call for 30 s.
 """
 from __future__ import annotations
 
@@ -123,35 +121,3 @@ class TestDropImplicitNavigation:
             return [syncImplicitNavigation(inst, [{'@@widgetClass': 'ZoomWidget'}]), syncImplicitNavigation(inst, undefined), syncImplicitNavigation(null, [])];
         """)
         assert got == [False, False, False]
-
-
-@requires_node
-class TestSettleDiffStyle:
-    _INST = """
-        var inst = { map: fakeMap(), _styleChangeTimeout: 42, _styleLoadHandler: function () {} };
-        inst.map.handlers['style.load'] = inst._styleLoadHandler;
-    """
-
-    def test_style_object_settles_synchronously(self):
-        got = _js(["settleStyleChange", "settleDiffStyle"], self._INST + """
-            settleDiffStyle(inst, {version: 8, layers: []});
-            return { changing: inst.map._deckStyleChanging, drained: inst.map.drained, cleared: cleared,
-                     timeout: inst._styleChangeTimeout, handler: inst._styleLoadHandler, loadHandlerLeft: 'style.load' in inst.map.handlers };
-        """)
-        assert got == {"changing": False, "drained": 1, "cleared": [42], "timeout": None, "handler": None, "loadHandlerLeft": False}
-
-    def test_style_url_settles_on_styledata(self):
-        got = _js(["settleStyleChange", "settleDiffStyle"], self._INST + """
-            settleDiffStyle(inst, 'https://example.com/style.json');
-            var before = inst.map._deckStyleChanging;
-            inst.map.handlers['styledata']();
-            return [before, inst.map._deckStyleChanging, inst.map.drained];
-        """)
-        assert got == [True, False, 1]
-
-    def test_settling_twice_drains_once(self):
-        got = _js(["settleStyleChange", "settleDiffStyle"], self._INST + """
-            settleDiffStyle(inst, {version: 8}); settleDiffStyle(inst, {version: 8});
-            return inst.map.drained;
-        """)
-        assert got == 1

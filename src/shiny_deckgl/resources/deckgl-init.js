@@ -708,22 +708,6 @@
     return false;
   }
 
-  // map.setStyle(style, {diff: true}) applies the diff in place and fires no
-  // 'style.load' (only the setState-failed fallback does), so the guard that
-  // deck_set_style raises would stay up until its 30 s timeout and stall every
-  // whenStyleReady() caller (add_source, add_maplibre_layer, popups, ...).
-  // Settle it: synchronously for a style object (the diff already ran inside
-  // setStyle), on the next 'styledata' for a URL (fired once the fetched diff
-  // is applied). Idempotent, so the fallback's 'style.load' handler and the
-  // timeout can still run without harm.
-  function settleDiffStyle(instance, style) {
-    var done = function () {
-      if (instance.map._deckStyleChanging) settleStyleChange(instance);
-    };
-    if (style && typeof style === 'object') done();
-    else instance.map.once('styledata', done);
-  }
-
   // Record a run-time setting in the element's data-* attributes, which the
   // rebuild after a WebGL context loss reads again. null removes it.
   function rememberInDataset(instance, key, value) {
@@ -992,7 +976,10 @@
   // is loading (e.g. straight after add_source, or during a pan), and a call
   // queued then used to wait for a 'style.load' that never came.
   function isStyleReady(map) {
-    if (map._deckStyleChanging) return false;
+    return !map._deckStyleChanging && styleIsLoaded(map);
+  }
+
+  function styleIsLoaded(map) {
     var style = map.style;
     if (style && typeof style._loaded === 'boolean') return style._loaded;
     return map.isStyleLoaded();
@@ -1032,25 +1019,24 @@
     var style = typeof instance.currentStyle === 'string' ? instance.currentStyle : null;
     console.warn('[shiny_deckgl] Basemap of map "' + mapId + '" failed to load: ' + message);
     Shiny.setInputValue(mapId + '_style_error', {
-      style: style, message: String(message).replace(/access_token=[^&\s]*/g, 'access_token=...')
+      style: style, message: String(message).replace(/(https?:\/\/[^\s?]+)\?\S*/g, '$1')
     }, { priority: 'event' });
   }
 
-  // MapLibre fires 'error' for tiles, sprites and glyphs too. Only a style that
-  // is not loaded and has no source or tile to blame is a failed basemap. A
-  // failed diff leaves the old style loaded, so there the error must come from
-  // the new style's request, or from validating it (which names no URL, as a
-  // sprite error does).
+  // MapLibre fires 'error' for tiles, sprites and glyphs too. A failed basemap
+  // is a style that is not loaded, with no source or tile to blame. A diff
+  // leaves the old style loaded, so there it is either the error of the new
+  // style's request, or one fired while the new style is being validated.
   function onMapError(mapId, map, e) {
     // MapLibre logs errors itself only while nobody listens for them.
     console.error((e && e.error) || e);
     var instance = mapInstances[mapId];
     if (!instance || instance.map !== map || !e || e.sourceId || e.tile) return;
-    var failedDiff = !!instance._styleDiffPending && (e.style
-      ? e.style === map.style && !!e.error && !e.error.url
-      : isStyleRequestError(e.error, instance.currentStyle));
-    var failedLoad = e.style && e.style === map.style && !map.style._loaded;
-    if (!failedDiff && !failedLoad) return;
+    var change = instance._styleChange || {};
+    var ofCurrentStyle = !!e.style && e.style === map.style;
+    var failed = ofCurrentStyle ? (!map.style._loaded || !!change.validating)
+      : (!e.style && !!change.diff && !change.arrived && isStyleRequestError(e.error, instance.currentStyle));
+    if (!failed) return;
     settleStyleChange(instance);
     reportStyleError(instance, mapId, (e.error && e.error.message) || 'Unknown error');
   }
@@ -1071,7 +1057,6 @@
     if (instance._styleLoadHandler) instance.map.off('style.load', instance._styleLoadHandler);
     instance._styleChangeTimeout = null;
     instance._styleLoadHandler = null;
-    instance._styleDiffPending = false;
     instance.map._deckStyleChanging = false;
     if (instance.map._deckStyleDrainFn) instance.map._deckStyleDrainFn();   // waits on if not ready
   }
@@ -1522,6 +1507,7 @@
     } catch (e) { /* ignore */ }
     instance._frameRaf = null;
     try { if (instance._themeObserver) instance._themeObserver.disconnect(); } catch (e) { /* ignore */ }
+    clearTimeout(instance._styleChangeTimeout);   // else it reports for a replaced map
     // Finalise the deck.gl overlay, then the MapLibre map.
     try { if (instance.overlay && instance.overlay.finalize) instance.overlay.finalize(); } catch (e) { /* ignore */ }
     try { if (instance.map && instance.map.remove) instance.map.remove(); } catch (e) { /* ignore */ }
@@ -3579,7 +3565,9 @@
     if (!instance || !style) return;
     instance.currentStyle = style;
     instance._styleErrorReported = false;
-    instance._styleDiffPending = !!diff;
+    // Without a loaded style there is nothing to compare the new one with.
+    diff = !!diff && !!instance.map.style && !!instance.map.style._loaded;
+    var change = instance._styleChange = { diff: diff, arrived: false, validating: false };
     if (instance.nativeLayers && Object.keys(instance.nativeLayers).length > 0) {
       console.warn('[shiny_deckgl] set_style will remove all native sources/layers. '
         + 'Re-add them after the style loads.');
@@ -3598,32 +3586,17 @@
       instance.map.off('style.load', instance._styleLoadHandler);
     }
 
-    // Timeout fallback: clear the flag after 30s in case style.load never fires
-    // (e.g., network error, invalid style URL, malformed JSON)
+    // For a style whose request hangs.
     instance._styleChangeTimeout = setTimeout(function () {
-      instance._styleChangeTimeout = null;
-      instance._styleLoadHandler = null;
-      instance._styleDiffPending = false;
-      if (instance.map._deckStyleChanging) {
-        instance.map._deckStyleChanging = false;
-        if (isStyleReady(instance.map)) {
-          // No 'style.load' came (a diff that changed nothing), but the style
-          // is usable: run the calls that waited.
-          if (instance.map._deckStyleDrainFn) {
-            console.warn('[shiny_deckgl] No style.load within 30s; running queued calls against the current style');
-            instance.map._deckStyleDrainFn();
-          }
-        } else {
-          reportStyleError(instance, instance.map.getContainer().id, 'Not loaded within 30 seconds');
-        }
-      }
+      var hangs = diff ? !change.arrived : !styleIsLoaded(instance.map);
+      settleStyleChange(instance);
+      if (hangs) reportStyleError(instance, instance.map.getContainer().id, 'Not loaded within 30 seconds');
     }, 30000);
 
     instance._styleLoadHandler = function () {
       clearTimeout(instance._styleChangeTimeout);
       instance._styleChangeTimeout = null;
       instance._styleLoadHandler = null;
-      instance._styleDiffPending = false;
       instance.map._deckStyleChanging = false;
       // Run calls queued during the swap now, rather than waiting for a later
       // 'idle', which never comes while an animation keeps repainting.
@@ -3634,12 +3607,25 @@
     // A style that fails is noticed by onMapError(); one that hangs, by the
     // timeout above.
     // Always pass diff explicitly: MapLibre diffs by default, which does not
-    // match set_style(diff=False). A diff never fires 'style.load' when the
-    // style is unchanged, and when it lands after layers were re-added it
-    // diffs them away against the bare basemap JSON.
-    const styleOpts = { diff: !!diff };
+    // match set_style(diff=False), and when a diff lands after layers were
+    // re-added it diffs them away against the bare basemap JSON.
+    const styleOpts = { diff: diff };
+    if (diff) {
+      // A diff fires no 'style.load', and no event at all when nothing changed.
+      // MapLibre calls transformStyle once the new style is there, and then
+      // validates and applies it in the same task.
+      styleOpts.transformStyle = function (previous, next) {
+        if (instance._styleChange === change) {
+          change.arrived = change.validating = true;
+          queueMicrotask(function () {
+            change.validating = false;
+            if (instance._styleChange === change) settleStyleChange(instance);
+          });
+        }
+        return next;
+      };
+    }
     instance.map.setStyle(style, styleOpts);
-    if (diff) settleDiffStyle(instance, style);
     // Clear stale tracker — all native layers/sources are removed by setStyle
     // (unless diff mode preserves them)
     if (!diff) {

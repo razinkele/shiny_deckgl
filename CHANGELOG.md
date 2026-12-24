@@ -17,6 +17,8 @@ and version numbers use [Semantic Versioning](https://semver.org/).
 - **Native layers and controls sent while a basemap fails are kept** and applied when the next one
   loads. They were thrown away after 30 seconds. After a failed `set_style(diff=True)` they are
   applied at once, since the old basemap is still there.
+- `set_style(diff=True)` with an unchanged basemap no longer holds later layer and control calls for
+  30 seconds.
 - **`map_view(id="maplibre")` no longer misplaces layers on a globe**; deck.gl's globe view takes
   its place until the map is flat again.
 

@@ -532,17 +532,20 @@ class MapWidget:
     def style_error_input_id(self) -> str:
         """Shiny input set when a basemap cannot be loaded.
 
-        Value: ``{"style": url, "message": str}``; ``style`` is ``None`` for a
-        style given as a dict. Reported once per basemap, at once when the
-        request fails and after 30 seconds when it hangs. The map stays blank
-        until another style loads (after ``set_style(diff=True)`` it keeps the
-        old one); native layers sent meanwhile wait for that. Typical use::
+        Value: ``{"style": url, "message": str}``, with the URL exactly as the
+        app gave it (an access key in it included). Reported once per basemap:
+        at once when the request fails or the style is invalid, after 30
+        seconds when it hangs. The map then stays blank, and native layers and
+        controls wait, until another style loads. After
+        ``set_style(diff=True)`` the old basemap stays instead, and they are
+        added at once. Typical use::
 
             @reactive.effect
             @reactive.event(input[widget.style_error_input_id])
             async def _fallback():
                 failed = input[widget.style_error_input_id]()["style"]
-                if failed != CARTO_POSITRON:        # else: offline, do not loop
+                # Not if the app moved on, or the fallback failed too (offline).
+                if failed == widget.current_style(session) and failed != CARTO_POSITRON:
                     await widget.set_style(session, CARTO_POSITRON)
         """
         return f"{self._bare_id}_style_error"
@@ -1564,7 +1567,8 @@ class MapWidget:
 
         A style that cannot be loaded is reported through
         :attr:`style_error_input_id`. Native layers and controls sent after
-        it wait until another style loads.
+        it wait until another style loads; with ``diff=True`` the old basemap
+        stays and they are added to that.
         """
         self._sync_dark_mode(session)
         try:

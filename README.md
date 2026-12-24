@@ -459,11 +459,11 @@ guards it. The pin is `shiny_deckgl._cdn.MAPLIBRE_VERSION`.
 - **Python ≥ 3.11** and **Shiny ≥ 1.10.0** are required. (Python 3.10 was dropped
   after 1.15.3: Shiny's next release drops it too, and CI never tested it. Shiny
   1.7 to 1.9 were dropped after 1.20.0; CI runs Shiny 1.10.0 and the latest release.)
-- **uvicorn ≥ 0.50** is required (installed automatically). With Shiny 1.9, older
-  uvicorn's default websocket backend fails on concurrent sends and Shiny closes the
-  connection right after the page loads; Shiny itself only asks for `uvicorn>=0.23`, so
-  an environment upgraded in place may still hold an old one.
-- **Behind a reverse proxy, Shiny ≥ 1.10** refuses (HTTP 403) a WebSocket whose `Origin`
+- **uvicorn ≥ 0.50** is required (installed automatically). Shiny sends on one websocket
+  from several tasks; older uvicorn's default websocket backend fails on that and Shiny
+  closes the connection right after the page loads. Shiny itself only asks for
+  `uvicorn>=0.23`, so an environment upgraded in place may still hold an old one.
+- **Behind a reverse proxy,** Shiny refuses (HTTP 403) a WebSocket whose `Origin`
   does not match the host the request was sent to, so an app whose proxy rewrites `Host`
   loads and then disconnects at once. Forward the original host (`Host` or
   `X-Forwarded-Host`), or list the public origin in `SHINY_WEBSOCKET_ALLOWED_ORIGINS`.

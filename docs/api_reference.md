@@ -2903,12 +2903,10 @@ await widget.image_loaded(session, image_id: str) -> bool
 ```
 
 The browser runs the method and replies through `Shiny.shinyapp.makeRequest()` to a handler the
-widget registers with `session.set_message_handler()`. **Call site:** on Shiny ≥ 1.9 it can also be
-awaited inside a reactive effect, calc or render (1.9 reads replies while effects run; while
-the effect waits, that session's input changes queue, so keep slow methods like `get_image()` in an
-`extended_task`). On Shiny < 1.9 the session loop waits for the reactive flush, so a reply awaited
-inside an effect, calc or render could never be read; `rpc()` raises `RuntimeError` there. Await it
-from a `reactive.extended_task` (works on every version):
+widget registers with `session.set_message_handler()`. **Call site:** it can be awaited inside a
+reactive effect, calc or render (Shiny reads replies while effects run). While the effect waits,
+that session's input changes queue, so keep slow methods like `get_image()` in a
+`reactive.extended_task`:
 
 ```python
 @reactive.extended_task
@@ -2980,7 +2978,7 @@ MapWidget("m", widget_theme="light-glass", dark_widget_theme="dark-glass")
 widget.enable_bookmarking(session, *, view=True, layers=True, style=True)
 ```
 
-Requires `App(bookmark_store="url" | "server")` (and Shiny ≥ 1.6.4). Excludes the transient inputs
+Requires `App(bookmark_store="url" | "server")`. Excludes the transient inputs
 (clicks, hovers, query/export results, widget events, ...) from the bookmark, stores the layer
 visibility and style in its values, and on restore flies to the saved camera, swaps the style and
 re-applies the visibility. Call it once at the top of `server()`.
@@ -3014,7 +3012,7 @@ m.view_state(); m.layer_ids(); m.layer("ports"); m.widget_classes(); m.style_url
 A controller on Shiny's `shiny.playwright.controller` base; pairs with `shiny.pytest.create_app_fixture()`
 (pass `env={"PYTHONPATH": "src"}` when testing a working tree). Importing the module needs no browser.
 
-**Test mode** (`SHINY_TESTMODE=1`, Shiny ≥ 1.7): the widget scrubs its inputs in snapshots (camera
+**Test mode** (`SHINY_TESTMODE=1`): the widget scrubs its inputs in snapshots (camera
 rounded to 4 dp, picked objects reduced to their keys, request ids and data URLs dropped) and exports
 `<id>_layers` (`[{id, visible}]`) and `<id>_style` for `AppTestValues`.
 

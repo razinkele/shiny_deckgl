@@ -1,4 +1,4 @@
-"""Run parts of the demo's server function in memory (Shiny >= 1.8.0).
+"""Run parts of the demo's server function in memory.
 
 shiny.testserver.test_server() runs the real reactive graph against a mock
 connection: no browser, no websocket. It seeds no inputs and discards custom
@@ -11,7 +11,6 @@ from __future__ import annotations
 
 import pytest
 
-pytest.importorskip("shiny.testserver")
 from shiny.testserver import test_server  # noqa: E402
 
 from shiny_deckgl.app import app  # noqa: E402

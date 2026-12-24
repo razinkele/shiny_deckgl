@@ -142,26 +142,28 @@ def test_disabled_store_warns():
         w.enable_bookmarking(s)
 
 
-def test_old_shiny_is_refused(monkeypatch):
+def test_bookmarking_does_not_ask_for_the_shiny_version():
+    """The minimum Shiny has had safe bookmark restores for long: no gate is left."""
     import shiny_deckgl.map_widget as mw
     from shiny_deckgl import MapWidget
-    monkeypatch.setattr(mw, "_shiny_version", lambda: (1, 6, 3))
-    with pytest.raises(RuntimeError, match="1.6.4"):
-        MapWidget("m").enable_bookmarking(_BookmarkSession())
+    assert not hasattr(mw, "_shiny_version")
+    s = _BookmarkSession()
+    MapWidget("m").enable_bookmarking(s)
+    with pytest.raises(RuntimeError) as err:
+        MapWidget("m").enable_bookmarking(_FakeSession())
+    assert "1.6.4" not in str(err.value)
 
 
 def test_version_comes_from_the_imported_shiny_not_stale_metadata(monkeypatch):
     # A pip-then-conda upgrade can leave an orphaned shiny-1.6.0.dist-info
-    # next to the real 1.9.0 one; importlib.metadata then reports 1.6.0 and
-    # bookmarking was refused on a Shiny that supports it.
+    # next to the real one; importlib.metadata then reports 1.6.0, and so
+    # did the demo's About tab.
     import importlib.metadata
     import shiny
-    import shiny_deckgl.map_widget as mw
     from shiny_deckgl._version import shiny_version
     monkeypatch.setattr(importlib.metadata, "version", lambda name: "1.6.0")
-    monkeypatch.setattr(shiny, "__version__", "1.9.0")
-    assert mw._shiny_version() == (1, 9, 0)
-    assert shiny_version() == "1.9.0"
+    monkeypatch.setattr(shiny, "__version__", "1.10.1")
+    assert shiny_version() == "1.10.1"
 
 
 def test_session_without_bookmark_support_is_refused():

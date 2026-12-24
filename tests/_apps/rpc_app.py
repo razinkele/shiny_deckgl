@@ -52,7 +52,7 @@ def server(input, output, session):
     def shot_size():
         return f"bytes={screenshot.result()}"
 
-    # Shiny >= 1.9 only: awaited in a plain effect (refused on < 1.9).
+    # Awaited in a plain effect.
     effect_answer = reactive.Value("")
 
     @reactive.effect

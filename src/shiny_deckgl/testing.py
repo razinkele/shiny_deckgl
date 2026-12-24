@@ -32,9 +32,9 @@ if TYPE_CHECKING:  # pragma: no cover
 
 __all__ = ["MapWidgetController"]
 
-try:  # Shiny >= 1.0 ships the controller base classes
+try:  # Shiny's controller base classes need playwright
     from shiny.playwright.controller._base import UiBase as _UiBase
-except Exception:  # pragma: no cover - older Shiny, or playwright missing
+except Exception:  # pragma: no cover - playwright missing
     class _UiBase:  # type: ignore[no-redef]
         def __init__(self, page: Any, *, id: str, loc: Any) -> None:
             self.page = page

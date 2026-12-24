@@ -21,6 +21,13 @@ and version numbers use [Semantic Versioning](https://semver.org/).
   environment that installs this release gets Shiny upgraded with it, or refuses the install if
   Shiny is pinned lower.
 
+### Removed
+
+- Code that only Shiny older than 1.10 needed: `rpc()` no longer refuses to be awaited inside a
+  reactive effect (that was the rule before Shiny 1.9), `enable_bookmarking()` no longer checks
+  for Shiny 1.6.4, and the demo no longer tests whether `ui.sidebar()` takes `role` or the session
+  has `allow_reconnect()`. The `TimeoutError` of `rpc()` no longer advises an `extended_task`.
+
 ### Fixed
 
 - **After a failed `set_style(diff=True)` the old basemap is the one in force again.** It was still

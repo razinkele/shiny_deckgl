@@ -79,4 +79,4 @@ def test_hidden_map_is_rebuilt_when_its_tab_is_shown(page):
     # Nothing adds this map's native layer again: a rebuilt map has none.
     page.wait_for_function("() => document.getElementById('events').innerText.includes('bmap:webgl-context-lost')", timeout=5000)
     page.wait_for_timeout(1500)
-    assert page.evaluate(_ZONES, "bmap") is False
+    assert page.evaluate("() => { const m = window.__deckgl_instances.bmap.map; return !m.getSource('zones') && !m.getLayer('zones'); }")

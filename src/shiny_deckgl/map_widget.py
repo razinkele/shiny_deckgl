@@ -564,8 +564,9 @@ class MapWidget:
           context.** Needs nothing. Value:
           ``{"count": n, "reason": "webgl-context-lost"}``. The client puts
           back the deck.gl layers and widgets, the controls, the basemap and
-          the camera itself. Native MapLibre sources and layers are gone,
-          those still waiting for a basemap included: add them again.
+          the camera itself. Native MapLibre sources and layers are gone:
+          add them again. So is every call that was still waiting for a
+          basemap to load, one for a control included: repeat it.
 
         ``count`` goes up with each of these on the page. Typical use::
 

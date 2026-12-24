@@ -5,12 +5,18 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and version numbers use [Semantic Versioning](https://semver.org/).
 
 ---
-## [Unreleased]
+## [1.20.0] — 2026-12-24
 
 ### Added
 
 - `style_error_input_id`: a basemap that cannot be loaded is reported as `{style, message}`, at once
-  when the request fails and after 30 seconds when it hangs.
+  when the request fails or the style is invalid, and after 30 seconds when it hangs. `style` is the
+  URL as the app gave it; query strings are left out of `message`.
+
+### Changed
+
+- **The library logs MapLibre's errors to the console.** MapLibre does that itself only while nobody
+  listens for them, and the library now listens.
 
 ### Fixed
 

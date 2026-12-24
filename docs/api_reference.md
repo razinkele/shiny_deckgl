@@ -292,7 +292,7 @@ Each `MapWidget` exposes reactive Shiny inputs automatically:
 | `widget_event_input_id` | `"{id}_widget_event"` | A deck.gl widget changes state | `{id, widget, event, value}` |
 | `legend_visibility_input_id` | `"{id}_legend_visibility"` | User ticks a layer in a layer legend | `{layer_id, visible}` |
 | `dark_mode_input_id` | `"{id}_dark_mode"` | The map switches between light and dark, or starts on a dark page (unless `follow_dark_mode=False`) | `{dark, style}` |
-| `style_error_input_id` | `"{id}_style_error"` | A basemap cannot be loaded (the request fails, or takes over 30 seconds) | `{style, message}` |
+| `style_error_input_id` | `"{id}_style_error"` | A basemap cannot be loaded (the request fails, the style is invalid, or it takes over 30 seconds) | `{style, message}` |
 | `reconnected_input_id` | `"{id}_reconnected"` | The session reconnects, or the map is rebuilt after losing its WebGL context | `{count}`, plus `reason` in some cases |
 
 ### `ui()`

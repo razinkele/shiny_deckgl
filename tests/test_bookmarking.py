@@ -58,7 +58,8 @@ def test_transient_inputs_are_excluded_and_hooks_registered():
     w, s = MapWidget("m"), _BookmarkSession()
     w.enable_bookmarking(s)
     for suffix in ("_click", "_hover", "_map_click", "_map_contextmenu", "_query_result",
-                   "_export_result", "_has_image", "_widget_event", "_reconnected", "_dark_mode", "_drag"):
+                   "_export_result", "_has_image", "_widget_event", "_reconnected", "_dark_mode", "_drag",
+                   "_style_error"):
         assert "m" + suffix in s.bookmark.exclude, suffix
     assert "m_view_state" not in s.bookmark.exclude
     assert len(s.bookmark._on_bookmark) == 1 and len(s.bookmark._on_restored) == 1

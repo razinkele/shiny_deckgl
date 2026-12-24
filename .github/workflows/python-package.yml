@@ -80,7 +80,7 @@ jobs:
                    tests/test_maplibre_v6.py tests/test_path_style_browser.py \
                    tests/test_e2e_draw.py tests/test_e2e_splitter.py tests/test_e2e_postprocess.py \
                    tests/test_e2e_widget_theme.py tests/test_e2e_widget_fixes.py \
-                   tests/test_e2e_state.py tests/test_e2e_defects.py tests/test_e2e_context_loss.py tests/test_e2e_dark_mode.py \
+                   tests/test_e2e_state.py tests/test_e2e_defects.py tests/test_e2e_basemap_errors.py tests/test_e2e_context_loss.py tests/test_e2e_dark_mode.py \
                    tests/test_e2e_bookmark.py tests/test_e2e_rpc.py tests/test_e2e_http_transport.py; do
             echo "::group::$f"; pytest -q "$f"; echo "::endgroup::"
           done

@@ -133,7 +133,7 @@ class TestSettleDiffStyle:
     """
 
     def test_style_object_settles_synchronously(self):
-        got = _js(["settleDiffStyle"], self._INST + """
+        got = _js(["settleStyleChange", "settleDiffStyle"], self._INST + """
             settleDiffStyle(inst, {version: 8, layers: []});
             return { changing: inst.map._deckStyleChanging, drained: inst.map.drained, cleared: cleared,
                      timeout: inst._styleChangeTimeout, handler: inst._styleLoadHandler, loadHandlerLeft: 'style.load' in inst.map.handlers };
@@ -141,7 +141,7 @@ class TestSettleDiffStyle:
         assert got == {"changing": False, "drained": 1, "cleared": [42], "timeout": None, "handler": None, "loadHandlerLeft": False}
 
     def test_style_url_settles_on_styledata(self):
-        got = _js(["settleDiffStyle"], self._INST + """
+        got = _js(["settleStyleChange", "settleDiffStyle"], self._INST + """
             settleDiffStyle(inst, 'https://example.com/style.json');
             var before = inst.map._deckStyleChanging;
             inst.map.handlers['styledata']();
@@ -150,7 +150,7 @@ class TestSettleDiffStyle:
         assert got == [True, False, 1]
 
     def test_settling_twice_drains_once(self):
-        got = _js(["settleDiffStyle"], self._INST + """
+        got = _js(["settleStyleChange", "settleDiffStyle"], self._INST + """
             settleDiffStyle(inst, {version: 8}); settleDiffStyle(inst, {version: 8});
             return inst.map.drained;
         """)

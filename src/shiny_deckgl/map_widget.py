@@ -188,7 +188,7 @@ _DEFAULT_CONTROLS: tuple[dict, ...] = ({"type": "navigation", "position": "top-r
 _BOOKMARK_TRANSIENT_INPUTS = (
     "_click", "_hover", "_map_click", "_map_contextmenu", "_query_result",
     "_export_result", "_has_image", "_widget_event", "_reconnected",
-    "_dark_mode", "_drag",
+    "_dark_mode", "_drag", "_style_error",
 )
 
 
@@ -527,6 +527,23 @@ class MapWidget:
         swap removes them, as with :meth:`set_style`).
         """
         return f"{self._bare_id}_dark_mode"
+
+    @property
+    def style_error_input_id(self) -> str:
+        """Shiny input set when a basemap cannot be loaded.
+
+        Value: ``{"style": url, "message": str}``; ``style`` is ``None`` for a
+        style given as a dict. Reported once per basemap, at once when the
+        request fails and after 30 seconds when it hangs. The map stays blank
+        until another style loads (after ``set_style(diff=True)`` it keeps the
+        old one); native layers sent meanwhile wait for that. Typical use::
+
+            @reactive.effect
+            @reactive.event(input[widget.style_error_input_id])
+            async def _fallback():
+                await widget.set_style(session, CARTO_POSITRON)
+        """
+        return f"{self._bare_id}_style_error"
 
     @property
     def reconnected_input_id(self) -> str:
@@ -3146,7 +3163,7 @@ if (typeof Shiny === 'undefined') {{
     Promise.all([styleReady, effectsReady]).then(function() {{
       var effects = buildEffects(effectsData);
       if (effects) overlayProps.effects = effects;
-      if (viewsData) overlayProps.views = window.__deckgl_buildViews(viewsData);
+      if (viewsData) overlayProps.views = window.__deckgl_buildViews(viewsData, mapId);
       if (widgetsData) {{
         window.__deckgl_syncImplicitNavigation(inst, widgetsData);
         overlayProps.widgets = window.__deckgl_buildWidgets(widgetsData, mapId);

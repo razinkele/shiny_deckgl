@@ -718,17 +718,7 @@
   // timeout can still run without harm.
   function settleDiffStyle(instance, style) {
     var done = function () {
-      if (!instance.map._deckStyleChanging) return;
-      if (instance._styleChangeTimeout) {
-        clearTimeout(instance._styleChangeTimeout);
-        instance._styleChangeTimeout = null;
-      }
-      if (instance._styleLoadHandler) {
-        instance.map.off('style.load', instance._styleLoadHandler);
-        instance._styleLoadHandler = null;
-      }
-      instance.map._deckStyleChanging = false;
-      if (instance.map._deckStyleDrainFn) instance.map._deckStyleDrainFn();
+      if (instance.map._deckStyleChanging) settleStyleChange(instance);
     };
     if (style && typeof style === 'object') done();
     else instance.map.once('styledata', done);
@@ -1034,19 +1024,42 @@
     map._deckStyleQueue.push(fn);
   }
 
-  /** Clean up the style-ready queue and its listener (used on error/timeout). */
-  function _clearStyleQueue(map) {
-    var abandoned = map._deckStyleQueue || [];
-    if (map._deckStyleDrainFn) {
-      var drainFn = map._deckStyleDrainFn;
-      STYLE_DRAIN_EVENTS.forEach(function (ev) { map.off(ev, drainFn); });
-      map._deckStyleDrainFn = null;
-    }
-    map._deckStyleQueue = null;
-    if (abandoned.length > 0) {
-      console.warn('[shiny_deckgl] ' + abandoned.length
-        + ' queued style callback(s) abandoned due to style load failure');
-    }
+  // Tell the app, once per basemap, that it could not be loaded. Calls that
+  // wait for a style stay queued and run on the next one that loads.
+  function reportStyleError(instance, mapId, message) {
+    if (instance._styleErrorReported) return;
+    instance._styleErrorReported = true;
+    var style = typeof instance.currentStyle === 'string' ? instance.currentStyle : null;
+    console.warn('[shiny_deckgl] Basemap of map "' + mapId + '" failed to load: ' + message);
+    Shiny.setInputValue(mapId + '_style_error', {
+      style: style, message: String(message).replace(/access_token=[^&\s]*/g, 'access_token=...')
+    }, { priority: 'event' });
+  }
+
+  // MapLibre fires 'error' for tiles, sprites and glyphs too. Only a style that
+  // is not loaded and has no source or tile to blame is a failed basemap. A
+  // failed diff leaves the old style loaded, and its event names no style.
+  function onMapError(mapId, map, e) {
+    // MapLibre logs errors itself only while nobody listens for them.
+    console.error((e && e.error) || e);
+    var instance = mapInstances[mapId];
+    if (!instance || instance.map !== map || !e || e.sourceId || e.tile) return;
+    var failedDiff = !e.style && !!instance._styleDiffPending;
+    var failedLoad = e.style && e.style === map.style && !map.style._loaded;
+    if (!failedDiff && !failedLoad) return;
+    settleStyleChange(instance);
+    reportStyleError(instance, mapId, (e.error && e.error.message) || 'Unknown error');
+  }
+
+  // Ends a style change that will bring no 'style.load'.
+  function settleStyleChange(instance) {
+    if (instance._styleChangeTimeout) clearTimeout(instance._styleChangeTimeout);
+    if (instance._styleLoadHandler) instance.map.off('style.load', instance._styleLoadHandler);
+    instance._styleChangeTimeout = null;
+    instance._styleLoadHandler = null;
+    instance._styleDiffPending = false;
+    instance.map._deckStyleChanging = false;
+    if (instance.map._deckStyleDrainFn) instance.map._deckStyleDrainFn();   // waits on if not ready
   }
 
   // -----------------------------------------------------------------------
@@ -1165,6 +1178,15 @@
     const map = new maplibregl.Map(mergeMapOptions(mapOpts, el));
     // Every style (initial and set_style) must leave a projection deck 9.4 accepts.
     map.on('style.load', function () { normaliseProjection(map); });
+    map.on('error', function (e) { onMapError(mapId, map, e); });
+    // The first basemap: applyStyle() has its own timer for later ones.
+    setTimeout(function () {
+      var inst = mapInstances[mapId];
+      if (inst && inst.map === map && !map._deckStyleChanging && !isStyleReady(map)) {
+        reportStyleError(inst, mapId, 'Not loaded within 30 seconds');
+      }
+    }, 30000);
+    map.on('projectiontransition', function () { syncOwnView(mapInstances[mapId], mapId); });
 
     // Apply initial controller setting from data attribute
     if (el.dataset.controller !== undefined) {
@@ -2040,14 +2062,32 @@
     }).filter(v => v !== null);
   }
 
+  function isGlobe(instance) {
+    var p = instance && instance.map.getProjection && instance.map.getProjection();
+    return !!p && p.type === 'globe';
+  }
+
+  // The projection changed: an app's own 'maplibre' view goes or comes back.
+  function syncOwnView(instance, mapId) {
+    var specs = instance && instance.lastDeckSpecs && instance.lastDeckSpecs.views;
+    if (!specs || !instance.overlay || instance._viewsForGlobe === isGlobe(instance)) return;
+    if (!specs.some(function (v) { return v && v.id === 'maplibre'; })) return;
+    instance.overlay.setProps({ views: buildMapViews(specs, mapId) });
+  }
+
   // The views=[...] of an update or export. deck.gl always draws the map's own
   // view ('maplibre') first and gives it the pointer, so a view without a box
   // would draw every layer again over the whole map. Such a view is left out;
   // _covers_the_map() in map_widget.py is the same rule.
-  function buildMapViews(viewsData) {
+  function buildMapViews(viewsData, mapId) {
     if (!viewsData) return undefined;
+    var instance = mapInstances[mapId];
+    var globe = isGlobe(instance);
+    if (instance) instance._viewsForGlobe = globe;
     var kept = viewsData.filter(function (v) {
-      if (!v || v.id === 'maplibre') return !!v;
+      // The app's version of the map's own view. A flat one would misplace
+      // the layers of a globe, so deck.gl's globe view takes its place there.
+      if (!v || v.id === 'maplibre') return !!v && !(globe && (v['@@type'] || 'MapView') === 'MapView');
       if (['x', 'y', 'width', 'height'].some(function (k) { return v[k] != null; })) return true;
       var type = v['@@type'] || 'MapView';
       if (type !== 'MapView' || v.viewState) {
@@ -3222,7 +3262,7 @@
 
     // Views (MapView, OrthographicView, FirstPersonView)
     if (pending('views')) {
-      const views = buildMapViews(deckSpecs.views);
+      const views = buildMapViews(deckSpecs.views, targetId);
       if (views !== undefined) overlayProps.views = views;
       applied.views = deckSpecs.views;
     }
@@ -3524,6 +3564,8 @@
   function applyStyle(instance, style, diff) {
     if (!instance || !style) return;
     instance.currentStyle = style;
+    instance._styleErrorReported = false;
+    instance._styleDiffPending = !!diff;
     if (instance.nativeLayers && Object.keys(instance.nativeLayers).length > 0) {
       console.warn('[shiny_deckgl] set_style will remove all native sources/layers. '
         + 'Re-add them after the style loads.');
@@ -3555,8 +3597,7 @@
           console.warn('[shiny_deckgl] No style.load within 30s; running queued calls against the current style');
           instance.map._deckStyleDrainFn();
         } else {
-          console.warn('[shiny_deckgl] Style load timed out after 30s, clearing guard flag');
-          _clearStyleQueue(instance.map);
+          reportStyleError(instance, instance.map.getContainer().id, 'Not loaded within 30 seconds');
         }
       }
     }, 30000);
@@ -3565,6 +3606,7 @@
       clearTimeout(instance._styleChangeTimeout);
       instance._styleChangeTimeout = null;
       instance._styleLoadHandler = null;
+      instance._styleDiffPending = false;
       instance.map._deckStyleChanging = false;
       // Run calls queued during the swap now, rather than waiting for a later
       // 'idle', which never comes while an animation keeps repainting.
@@ -3572,10 +3614,8 @@
     };
     instance.map.once('style.load', instance._styleLoadHandler);
 
-    // Note: we rely on the 30s timeout for style-load failure recovery.
-    // A once('error') handler was removed because MapLibre fires 'error'
-    // for unrelated tile/data errors that would prematurely clear the
-    // style-change guard and abandon queued callbacks.
+    // A style that fails is noticed by onMapError(); one that hangs, by the
+    // timeout above.
     // Always pass diff explicitly: MapLibre diffs by default, which does not
     // match set_style(diff=False). A diff never fires 'style.load' when the
     // style is unchanged, and when it lands after layers were re-added it

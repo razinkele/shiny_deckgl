@@ -1019,7 +1019,8 @@
     var style = typeof instance.currentStyle === 'string' ? instance.currentStyle : null;
     console.warn('[shiny_deckgl] Basemap of map "' + mapId + '" failed to load: ' + message);
     Shiny.setInputValue(mapId + '_style_error', {
-      style: style, message: String(message).replace(/(https?:\/\/[^\s?]+)\?\S*/g, '$1')
+      // No query strings, of relative URLs either: they may hold an access key.
+      style: style, message: String(message).replace(/([^\s?]*[\/.][^\s?]*)\?\S*/g, '$1')
     }, { priority: 'event' });
   }
 
@@ -1058,6 +1059,8 @@
     instance._styleChangeTimeout = null;
     instance._styleLoadHandler = null;
     instance.map._deckStyleChanging = false;
+    // An error of a call that waited is not one of the new basemap.
+    if (instance._styleChange) instance._styleChange.validating = false;
     if (instance.map._deckStyleDrainFn) instance.map._deckStyleDrainFn();   // waits on if not ready
   }
 
@@ -3598,6 +3601,9 @@
       instance._styleChangeTimeout = null;
       instance._styleLoadHandler = null;
       instance.map._deckStyleChanging = false;
+      // A diff fires 'style.load' from inside setState(), before the microtask
+      // below: an error of a call that waited is not one of the new basemap.
+      change.validating = false;
       // Run calls queued during the swap now, rather than waiting for a later
       // 'idle', which never comes while an animation keeps repainting.
       if (instance.map._deckStyleDrainFn) instance.map._deckStyleDrainFn();
@@ -3611,7 +3617,7 @@
     // re-added it diffs them away against the bare basemap JSON.
     const styleOpts = { diff: diff };
     if (diff) {
-      // A diff fires no 'style.load', and no event at all when nothing changed.
+      // A diff that changes nothing fires no event at all, not even 'style.load'.
       // MapLibre calls transformStyle once the new style is there, and then
       // validates and applies it in the same task.
       styleOpts.transformStyle = function (previous, next) {

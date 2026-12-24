@@ -66,6 +66,21 @@ def test_a_basemap_that_loads_in_time_is_not_reported():
 def test_the_message_does_not_repeat_the_query_of_a_url():
     got = _js("reportStyleError(inst, 'm', 'Not Found (404): https://x.test/s?key=secret&a=1 again'); return reports[0][1].message;")
     assert got == "Not Found (404): https://x.test/s again"
+    got = _js("reportStyleError(inst, 'm', 'Why? /a/s.json?key=secret //x.test/s?k=1 s.json?k=2'); return reports[0][1].message;")
+    assert got == "Why? /a/s.json //x.test/s s.json"
+
+
+@requires_node
+def test_calls_that_waited_for_a_diff_run_after_its_validation():
+    """Else an error of theirs counts as an error of the new basemap."""
+    got = _js("""
+        var opts; map.setStyle = function (s, o) { opts = o; };
+        applyStyle(inst, 'https://ok.test/s.json', true);
+        var seen = [];
+        whenStyleReady(map, function () { seen.push(inst._styleChange.validating); });
+        opts.transformStyle({}, {}); fire('style.load');
+        return seen;""")
+    assert got == [False]
 
 
 @requires_node

@@ -27,7 +27,10 @@ GOOD = {"version": 8, "name": "good", "sources": {},
 RASTER = {"version": 8, "name": "raster", "sprite": HOST + "sprite",
           "sources": {"r": {"type": "raster", "tiles": [HOST + "{z}/{x}/{y}.png"], "tileSize": 256}},
           "layers": [{"id": "r", "type": "raster", "source": "r"}]}
+REPAINTED = {**GOOD, "name": "repainted",
+             "layers": [{"id": "bg", "type": "background", "paint": {"background-color": "#eebb88"}}]}
 REPLIES = {"good.json": (200, json.dumps(GOOD)), "raster.json": (200, json.dumps(RASTER)),
+           "repainted.json": (200, json.dumps(REPAINTED)),
            "broken.json": (200, "<html>"), "invalid.json": (200, '{"version": 7, "layers": "x"}')}
 
 
@@ -186,8 +189,30 @@ def test_errors_of_the_old_basemap_are_not_blamed_on_a_waiting_diff(page):
     page.wait_for_timeout(300)
     assert page.evaluate("() => window.reports") == []
     held[0].fulfill(status=200, body=json.dumps(GOOD), headers={"access-control-allow-origin": "*"})
-    page.wait_for_timeout(500)
+    page.wait_for_function(f"() => ({_NAME})() === 'good'", timeout=5000)
     assert page.evaluate("() => window.reports") == []
+
+
+def test_a_failing_call_that_waited_for_a_diff_is_not_a_failed_basemap(page):
+    """MapLibre fires 'style.load' while it applies the diff, and the waiting calls run in it."""
+    logged = []
+    page.on("console", lambda message: logged.append(message.text))
+    page.evaluate(_SEND, [_style("good.json")])
+    page.wait_for_function(f"() => ({_NAME})() === 'good'", timeout=5000)
+    page.evaluate(_SEND, [_style("repainted.json", diff=True), ["deck_add_maplibre_layer", {
+        "layerSpec": {"id": "extra", "type": "background"}, "beforeId": "absent"}]])
+    page.wait_for_function(f"() => ({_NAME})() === 'repainted'", timeout=5000)
+    page.wait_for_timeout(300)
+    assert any("non-existing layer" in text for text in logged), logged
+    assert page.evaluate("() => window.reports") == []
+
+
+def test_the_message_leaves_out_the_query_of_a_relative_url(page):
+    page.evaluate(_SEND, [_style("/missing-style.json?key=secret")])
+    page.wait_for_function("() => window.reports.length", timeout=5000)
+    report = page.evaluate("() => window.reports[0][1]")
+    assert report["style"] == "/missing-style.json?key=secret"
+    assert "missing-style.json" in report["message"] and "secret" not in report["message"], report
 
 
 def test_an_unchanged_diff_does_not_hold_later_calls(page):

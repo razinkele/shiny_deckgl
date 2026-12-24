@@ -5,6 +5,14 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and version numbers use [Semantic Versioning](https://semver.org/).
 
 ---
+## [Unreleased]
+
+### Documentation
+
+- `reconnected_input_id`: the docstring covers the rebuild after a lost WebGL context, its `reason`,
+  and that native MapLibre sources and layers have to be added again.
+
+---
 ## [1.20.0] — 2026-12-24
 
 ### Added

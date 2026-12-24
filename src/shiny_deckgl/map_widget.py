@@ -553,15 +553,30 @@ class MapWidget:
 
     @property
     def reconnected_input_id(self) -> str:
-        """Shiny input set when the browser reconnects to its session.
+        """Shiny input set after a reconnect, and after the map was rebuilt.
 
-        Requires ``session.allow_reconnect(True)`` (Shiny >= 1.8.0) and a host
-        that keeps sessions alive. Value: ``{"count": n}``. Typical use::
+        * **The browser reconnects to its session.** Needs
+          ``session.allow_reconnect(True)`` (Shiny >= 1.8.0) and a host that
+          keeps sessions alive. Value: ``{"count": n}``. Messages sent while
+          the connection was down are lost; :meth:`resend_last_update` sends
+          the deck.gl state again.
+        * **The map is rebuilt because the browser dropped its WebGL
+          context.** Needs nothing. Value:
+          ``{"count": n, "reason": "webgl-context-lost"}``. The client puts
+          back the deck.gl layers and widgets, the controls, the basemap and
+          the camera itself. Native MapLibre sources and layers are gone:
+          add them again. So is every call that was still waiting for a
+          basemap to load, one for a control included: repeat it.
+
+        ``count`` goes up with each of these on the page. Typical use::
 
             @reactive.effect
             @reactive.event(input[widget.reconnected_input_id])
             async def _resync():
                 await widget.resend_last_update(session)
+                # Never replayed. One that is still there is replaced.
+                await widget.add_source(session, "zones", zones)
+                await widget.add_maplibre_layer(session, zones_layer)
         """
         return f"{self._bare_id}_reconnected"
 

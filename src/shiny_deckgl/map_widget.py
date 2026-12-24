@@ -169,19 +169,6 @@ def _check_widget_theme(name: str, theme: Any) -> None:
     )
 
 
-def _shiny_version() -> tuple[int, ...]:
-    """The installed Shiny version as a tuple of ints (pre-release tags dropped)."""
-    from ._version import shiny_version
-
-    parts: list[int] = []
-    for piece in shiny_version().split("."):
-        digits = "".join(ch for ch in piece if ch.isdigit())
-        if not digits:
-            break
-        parts.append(int(digits))
-    return tuple(parts)
-
-
 #: What ``MapWidget(controls=None)`` shows; the client has the same default.
 _DEFAULT_CONTROLS: tuple[dict, ...] = ({"type": "navigation", "position": "top-right"},)
 
@@ -243,52 +230,13 @@ def _scrub_export_result(value: Any) -> Any:
 
 
 def _export_test_values(**values: Any) -> None:
-    """``shiny.testmode.export_test_values`` when available and a session is current."""
-    try:
-        from shiny.testmode import export_test_values
-    except ImportError:  # Shiny < 1.7
-        return
+    """``shiny.testmode.export_test_values`` when a session is current."""
+    from shiny.testmode import export_test_values
+
     try:
         export_test_values(**values)
     except Exception:  # no current session (plain coroutine, tests): nothing to export to
         return
-
-
-def _refuse_rpc_inside_flush(session: "Session") -> None:
-    """Raise when called from a reactive context that would deadlock an RPC.
-
-    Before Shiny 1.9 the session loop awaits the reactive flush inline, so a
-    coroutine that awaits the browser's reply from inside an
-    effect/calc/render can never receive it: the reply message is read only
-    after the flush ends. ``reactive.extended_task`` runs its coroutine in
-    its own asyncio task under a ``DenialContext``, which is the supported
-    call site there.
-
-    Shiny 1.9 runs effects concurrently and dispatches ``makeRequest``
-    replies in their own task while effects run, so the call is safe. It is
-    detected by ``session.run_once_when_idle`` (new in 1.9, on root and
-    module sessions alike).
-    """
-    if hasattr(session, "run_once_when_idle"):
-        return  # Shiny >= 1.9: replies are read while effects run
-    from shiny import reactive
-
-    try:
-        ctx = reactive.get_current_context()
-    except RuntimeError:
-        return  # no reactive context: a plain coroutine, fine
-    try:
-        from shiny.reactive._extended_task import DenialContext
-    except ImportError:  # pragma: no cover - older Shiny
-        return
-    if isinstance(ctx, DenialContext):
-        return  # inside an extended_task: fine
-    raise RuntimeError(
-        "MapWidget.rpc() cannot be awaited inside a reactive effect, calc or "
-        "render on Shiny < 1.9: the session loop waits for the flush, so the "
-        "browser's reply could never be read (deadlock). Call it from a "
-        "reactive.extended_task and read task.result(), or upgrade to Shiny >= 1.9."
-    )
 
 
 class MapWidget:
@@ -580,7 +528,7 @@ class MapWidget:
         """Shiny input set after a reconnect, and after the map was rebuilt.
 
         * **The browser reconnects to its session.** Needs
-          ``session.allow_reconnect(True)`` (Shiny >= 1.8.0) and a host that
+          ``session.allow_reconnect(True)`` and a host that
           keeps sessions alive. Value: ``{"count": n}``. Messages sent while
           the connection was down are lost; :meth:`resend_last_update` sends
           the deck.gl state again.
@@ -938,7 +886,7 @@ class MapWidget:
         events, ...) so they do not bloat the URL, records the layer
         visibility and the basemap style in the bookmark's values, and on
         restore flies to the saved camera, swaps the style and re-applies the
-        visibility. Needs Shiny >= 1.6.4 (bookmark path-traversal fix).
+        visibility.
 
         Parameters
         ----------
@@ -952,12 +900,7 @@ class MapWidget:
         if bookmark is None:
             raise RuntimeError(
                 "enable_bookmarking() needs a Shiny session with bookmark support "
-                "(shiny >= 1.6.4 and App(bookmark_store='url' | 'server'))."
-            )
-        if _shiny_version() < (1, 6, 4):
-            raise RuntimeError(
-                "enable_bookmarking() requires shiny >= 1.6.4 (earlier bookmark "
-                "restores had a path-traversal bug, CWE-22)."
+                "(App(bookmark_store='url' | 'server'))."
             )
         if getattr(bookmark, "store", None) == "disable":
             warnings.warn(
@@ -1079,8 +1022,7 @@ class MapWidget:
         :meth:`get_view_state`, :meth:`get_features`, :meth:`get_image` and
         :meth:`image_loaded`.
 
-        On Shiny >= 1.9 it can also be awaited inside a reactive effect,
-        calc or render::
+        It can be awaited inside a reactive effect, calc or render::
 
             @reactive.effect
             @reactive.event(input.ask)
@@ -1089,23 +1031,16 @@ class MapWidget:
 
         While the effect awaits the reply the session is busy and its input
         changes queue, so prefer a :func:`shiny.reactive.extended_task` for
-        slow methods such as ``exportImage``.
-
-        On Shiny < 1.9 it must be awaited from an ``extended_task`` (or any
-        coroutine outside the reactive flush)::
+        slow methods such as ``exportImage``::
 
             @reactive.extended_task
             async def features_at_centre():
                 vs = await widget.get_view_state(session)
                 return await widget.get_features(session, lnglat=[vs["longitude"], vs["latitude"]])
 
-        There, awaiting it inside a reactive effect raises ``RuntimeError``
-        at once: the session loop waits for the flush, so the reply could
-        never be read. Raises ``TimeoutError`` when no reply arrives within
-        *timeout* seconds and ``RuntimeError`` when the browser reports an
-        error.
+        Raises ``TimeoutError`` when no reply arrives within *timeout*
+        seconds and ``RuntimeError`` when the browser reports an error.
         """
-        _refuse_rpc_inside_flush(session)
         st = self._rpc_state(session)
         if not st["handler"]:
             pending = st["pending"]
@@ -1138,12 +1073,10 @@ class MapWidget:
             return await asyncio.wait_for(fut, timeout)
         except TimeoutError:   # asyncio.TimeoutError is this builtin on Python >= 3.11
             raise TimeoutError(
-                f"{method}: no reply from the browser within {timeout}s. On Shiny "
-                "< 1.9 rpc() must be awaited from a reactive.extended_task (or "
-                "outside the reactive flush); see MapWidget.rpc."
+                f"{method}: no reply from the browser within {timeout}s."
             ) from None
         finally:
-            # Also on cancellation: Shiny 1.9 cancels an in-progress effect
+            # Also on cancellation: Shiny cancels an in-progress effect
             # when its session or module scope is destroyed.
             st["pending"].pop(request_id, None)
 
@@ -1716,9 +1649,10 @@ class MapWidget:
         try:
             state = self._session_state.setdefault(session, {})
             state[name] = value
-            # Free the state when the session or module scope is destroyed
-            # (Shiny >= 1.6.1); a destroyed module would otherwise keep its
-            # layer snapshot until the root session ends.
+            # Free the state when the session or module scope is destroyed;
+            # a destroyed module would otherwise keep its layer snapshot
+            # until the root session ends. (A stand-in session may have no
+            # on_destroy.)
             on_destroy = getattr(session, "on_destroy", None)
             if on_destroy is not None and not state.get("_destroy_hooked"):
                 state["_destroy_hooked"] = True

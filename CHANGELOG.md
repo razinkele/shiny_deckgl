@@ -5,7 +5,7 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and version numbers use [Semantic Versioning](https://semver.org/).
 
 ---
-## [Unreleased]
+## [1.21.0] — 2026-12-24
 
 ### Added
 
@@ -13,6 +13,20 @@ and version numbers use [Semantic Versioning](https://semver.org/).
   on the map, `None` after a failed full load or a style that hangs. It also reports `dark`: whether
   the style was for dark mode. A `set_style(diff=True)` that hangs and then fails for good is
   reported once more, with `kept`.
+
+### Changed
+
+- **Shiny 1.10.0 or later is required** (was 1.7.0), in `pyproject.toml` and the conda recipe.
+  CI runs Shiny 1.10.0 and the latest release; Shiny 1.7 to 1.9 are no longer tested. An
+  environment that installs this release gets Shiny upgraded with it, or refuses the install if
+  Shiny is pinned lower.
+
+### Removed
+
+- Code that only Shiny older than 1.10 needed: `rpc()` no longer refuses to be awaited inside a
+  reactive effect (that was the rule before Shiny 1.9), `enable_bookmarking()` no longer checks
+  for Shiny 1.6.4, and the demo no longer tests whether `ui.sidebar()` takes `role` or the session
+  has `allow_reconnect()`. The `TimeoutError` of `rpc()` no longer advises an `extended_task`.
 
 ### Fixed
 

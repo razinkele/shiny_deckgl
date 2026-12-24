@@ -22,7 +22,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Visualization",
 ]
 dependencies = [
-    "shiny>=1.7.0",      # render.download_button (demo export)
+    "shiny>=1.10.0",     # the oldest Shiny the suite runs on (CI pins it)
     "htmltools",
     # Shiny 1.9 sends on one websocket from several tasks; uvicorn < 0.50
     # defaults to the websockets.legacy backend, whose drain() asserts on
@@ -48,7 +48,7 @@ test = [
     "numpy",
     "pandas",
     "pillow",            # tests/test_basic.py checks the icon atlas dimensions
-    "shiny>=1.8.0",      # shiny.testserver for tests/test_demo_headless.py
+    "shiny>=1.10.0",     # the runtime floor; tests/test_demo_headless.py uses shiny.testserver
 ]
 # The full contributor environment: the test extra plus the geospatial tests,
 # the browser tests and the linter. CI installs this one (plus
@@ -64,7 +64,7 @@ dev = [
     "pillow",
     "geopandas",
     "ruff",
-    "shiny>=1.8.0",      # shiny.testserver for tests/test_demo_headless.py
+    "shiny>=1.10.0",     # the runtime floor; tests/test_demo_headless.py uses shiny.testserver
 ]
 
 [project.urls]

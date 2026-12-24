@@ -127,6 +127,15 @@ browser, all without Java dependencies.
 | **Drawing demo** | Tab 7 — MapboxDraw tools, named markers with popups, spatial query, live interaction log. |
 | **Animation demo** | Tab 8 — Animated Baltic shipping tracks, GreatCircleLayer, GridLayer, speed/trail controls. |
 
+### v1.21 — Shiny 1.10 & the Basemap That Stays
+
+| Capability | Details |
+| --- | --- |
+| **Shiny ≥ 1.10** | Shiny 1.10.0 is the minimum (was 1.7.0), and the code that only older Shiny needed is gone. `await widget.rpc(...)` works inside a reactive effect on every supported Shiny. |
+| **Failed `set_style(diff=True)`** | The basemap still on the map is the one in force again: for `current_style()`, exports, bookmarks, a switch between light and dark and a map rebuilt after a lost WebGL context. |
+| **`style_error_input_id`** | The report also carries `kept` (the basemap that stayed, else `None`) and `dark`. A diff that hangs and then fails for good is reported once more. The example handler acts only when `kept` is `None`, and calls `current_style()` for every report. |
+| **`reconnected_input_id`** | The docstring covers the rebuild after a lost WebGL context, and that native sources and layers have to be added again. |
+
 ### v1.20 — When a Basemap Fails
 
 | Capability | Details |
@@ -456,13 +465,14 @@ never loaded the basemap. MapLibre 6.17 starts a classic worker instead; exports
 opened from disk load their basemap in Chromium and Firefox, and a browser test
 guards it. The pin is `shiny_deckgl._cdn.MAPLIBRE_VERSION`.
 
-- **Python ≥ 3.11** and **Shiny ≥ 1.7.0** are required. (Python 3.10 was dropped
-  after 1.15.3: Shiny's next release drops it too, and CI never tested it.)
-- **uvicorn ≥ 0.50** is required (installed automatically). With Shiny 1.9, older
-  uvicorn's default websocket backend fails on concurrent sends and Shiny closes the
-  connection right after the page loads; Shiny itself only asks for `uvicorn>=0.23`, so
-  an environment upgraded in place may still hold an old one.
-- **Behind a reverse proxy, Shiny ≥ 1.10** refuses (HTTP 403) a WebSocket whose `Origin`
+- **Python ≥ 3.11** and **Shiny ≥ 1.10.0** are required. (Python 3.10 was dropped
+  after 1.15.3: Shiny's next release drops it too, and CI never tested it. Shiny
+  1.7 to 1.9 were dropped after 1.20.0; CI runs Shiny 1.10.0 and the latest release.)
+- **uvicorn ≥ 0.50** is required (installed automatically). Shiny sends on one websocket
+  from several tasks; older uvicorn's default websocket backend fails on that and Shiny
+  closes the connection right after the page loads. Shiny itself only asks for
+  `uvicorn>=0.23`, so an environment upgraded in place may still hold an old one.
+- **Behind a reverse proxy,** Shiny refuses (HTTP 403) a WebSocket whose `Origin`
   does not match the host the request was sent to, so an app whose proxy rewrites `Host`
   loads and then disconnects at once. Forward the original host (`Host` or
   `X-Forwarded-Host`), or list the public origin in `SHINY_WEBSOCKET_ALLOWED_ORIGINS`.

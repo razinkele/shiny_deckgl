@@ -958,7 +958,7 @@ async def update_timestep():
     await map_widget.update(session, layers)
 ```
 
-#### Data from a background task or timer (Shiny ≥ 1.9)
+#### Data from a background task or timer
 
 When a model run, a sensor feed or a custom timer produces data outside the reactive graph,
 hand it over with `session.run_once_when_idle()`. The value then changes only between
@@ -990,10 +990,9 @@ async def _push():
 
 From a thread, use `loop.call_soon_threadsafe(...)`: the reactive graph is not thread-safe.
 A background task can also call `await map_widget.partial_update(session, ...)` directly: map
-messages go straight to the websocket on every Shiny version (on Shiny < 1.9, `ui.update_*()`
-calls made from such a task waited for the next input change).
+messages go straight to the websocket.
 
-Since Shiny 1.9 runs effects concurrently, map calls made from two *different* effects
+Shiny runs effects concurrently, so map calls made from two *different* effects
 reach the browser in the order they finish awaiting, not in effect order. Within one effect
 each awaited call is sent before the next starts, so keep calls that depend on each other
 in one effect:

@@ -153,10 +153,9 @@ def server(input: Any, output: Any, session: "Session"):  # type: ignore[name-de
         v = input[input_id]
         return v() if v.is_set() else None
 
-    # Keep the session alive across a dropped websocket (Shiny >= 1.8) so the
-    # maps can be restored with resend_last_update() -- see _gl_resync below.
-    if hasattr(session, "allow_reconnect"):
-        session.allow_reconnect(True)
+    # Keep the session alive across a dropped websocket so the maps can be
+    # restored with resend_last_update() -- see _gl_resync below.
+    session.allow_reconnect(True)
     from .layers import (
         layer,
         scatterplot_layer,

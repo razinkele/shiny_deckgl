@@ -45,19 +45,16 @@ from ._demo_data import MONTH_LABELS
 
 
 def _sidebar(tab: str, *children, **kwargs):
-    """A demo tab's sidebar, as an ARIA landmark where Shiny supports it.
+    """A demo tab's sidebar, as an ARIA landmark.
 
-    Shiny 1.9 renders a sidebar as a plain ``<div>`` unless ``role`` is given;
+    Shiny renders a sidebar as a plain ``<div>`` unless ``role`` is given;
     ``"complementary"`` makes it an ``<aside>`` landmark, which needs an
-    accessible name (1.9 raises without one). Older Shiny has no ``role``.
+    accessible name (Shiny raises without one).
     """
-    import inspect
-
     from shiny import ui
 
-    if "role" in inspect.signature(ui.sidebar).parameters:
-        kwargs.setdefault("role", "complementary")
-        kwargs.setdefault("aria_label", f"{tab} settings")
+    kwargs.setdefault("role", "complementary")
+    kwargs.setdefault("aria_label", f"{tab} settings")
     return ui.sidebar(*children, **kwargs)
 
 

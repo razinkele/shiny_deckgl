@@ -1199,9 +1199,9 @@ class TestPackagingMetadataIsConsistent:
         for pin in pins:
             assert pin == floor, f"conda recipe pins {pin!r}, expected {floor!r}"
 
-    # The demo uses @render.download_button (_app_server.py), added in
-    # shiny 1.7.0; the floor used to say 1.6.3, where the demo crashed.
-    MIN_SHINY = "1.7.0"
+    # The oldest Shiny that is supported, and the one CI pins. (It was
+    # 1.7.0 up to 1.20.0, for the demo's @render.download_button.)
+    MIN_SHINY = "1.10.0"
 
     def test_shiny_floor_is_consistent_and_covers_used_apis(self):
         root = Path(__file__).resolve().parents[1]

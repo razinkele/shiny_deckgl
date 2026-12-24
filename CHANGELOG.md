@@ -14,6 +14,13 @@ and version numbers use [Semantic Versioning](https://semver.org/).
   the style was for dark mode. A `set_style(diff=True)` that hangs and then fails for good is
   reported once more, with `kept`.
 
+### Changed
+
+- **Shiny 1.10.0 or later is required** (was 1.7.0), in `pyproject.toml` and the conda recipe.
+  CI runs Shiny 1.10.0 and the latest release; Shiny 1.7 to 1.9 are no longer tested. An
+  environment that installs this release gets Shiny upgraded with it, or refuses the install if
+  Shiny is pinned lower.
+
 ### Fixed
 
 - **After a failed `set_style(diff=True)` the old basemap is the one in force again.** It was still

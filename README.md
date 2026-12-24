@@ -456,8 +456,9 @@ never loaded the basemap. MapLibre 6.17 starts a classic worker instead; exports
 opened from disk load their basemap in Chromium and Firefox, and a browser test
 guards it. The pin is `shiny_deckgl._cdn.MAPLIBRE_VERSION`.
 
-- **Python ≥ 3.11** and **Shiny ≥ 1.7.0** are required. (Python 3.10 was dropped
-  after 1.15.3: Shiny's next release drops it too, and CI never tested it.)
+- **Python ≥ 3.11** and **Shiny ≥ 1.10.0** are required. (Python 3.10 was dropped
+  after 1.15.3: Shiny's next release drops it too, and CI never tested it. Shiny
+  1.7 to 1.9 were dropped after 1.20.0; CI runs Shiny 1.10.0 and the latest release.)
 - **uvicorn ≥ 0.50** is required (installed automatically). With Shiny 1.9, older
   uvicorn's default websocket backend fails on concurrent sends and Shiny closes the
   connection right after the page loads; Shiny itself only asks for `uvicorn>=0.23`, so

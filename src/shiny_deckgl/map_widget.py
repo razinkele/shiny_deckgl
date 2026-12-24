@@ -538,7 +538,8 @@ class MapWidget:
         seconds when it hangs. The map then stays blank, and native layers and
         controls wait, until another style loads. After
         ``set_style(diff=True)`` the old basemap stays instead, and they are
-        added at once. Typical use::
+        added at once. :meth:`current_style`, exports and bookmarks name the
+        style asked for, also when it failed. Typical use::
 
             @reactive.effect
             @reactive.event(input[widget.style_error_input_id])

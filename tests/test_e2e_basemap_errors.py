@@ -32,6 +32,8 @@ REPLIES = {"good.json": (200, json.dumps(GOOD)), "raster.json": (200, json.dumps
 
 
 def _reply(route):
+    if route.request.url.endswith("never.json"):
+        return
     status, body = REPLIES.get(route.request.url.removeprefix(HOST), (500, "no"))
     route.fulfill(status=status, body=body, headers={"access-control-allow-origin": "*"})
 
@@ -200,3 +202,14 @@ def test_a_diff_after_a_failed_basemap_loads(page):
     page.wait_for_function("() => window.reports.length", timeout=5000)
     page.evaluate(_SEND, [_style("good.json", diff=True)])
     page.wait_for_function(f"() => ({_NAME})() === 'good'", timeout=5000)
+
+
+def test_a_diff_that_hangs_is_reported_and_keeps_the_old_basemap(page):
+    page.clock.install()
+    before = page.evaluate(_NAME)
+    page.evaluate(_SEND, [_style("never.json", diff=True), ["deck_add_control", {"controlType": "scale"}]])
+    page.wait_for_function("() => window.__deckgl_instances.dmap._styleChangeTimeout", timeout=5000)
+    page.clock.fast_forward(31000)
+    page.wait_for_function("() => window.reports.length === 1", timeout=5000)
+    page.wait_for_selector("#dmap .maplibregl-ctrl-scale", state="attached", timeout=5000)
+    assert page.evaluate(_NAME) == before

@@ -532,21 +532,45 @@ class MapWidget:
     def style_error_input_id(self) -> str:
         """Shiny input set when a basemap cannot be loaded.
 
-        Value: ``{"style": url, "message": str}``, with the URL exactly as the
-        app gave it (an access key in it included). Reported once per basemap:
-        at once when the request fails or the style is invalid, after 30
-        seconds when it hangs. The map then stays blank, and native layers and
-        controls wait, until another style loads. After
-        ``set_style(diff=True)`` the old basemap stays instead, and they are
-        added at once. :meth:`current_style`, exports and bookmarks name the
-        style asked for, also when it failed. Typical use::
+        Value: ``{"style": url, "message": str, "kept": url | None,
+        "dark": bool}``, with the URL exactly as the app gave it (an access
+        key in it included). Reported once per basemap: at once when the
+        request fails or the style is invalid, after 30 seconds when it
+        hangs. ``dark`` says that the style was for dark mode.
+
+        * **A full load that fails** leaves the map blank, and native layers
+          and controls wait, until another style loads. ``kept`` is ``None``,
+          and :meth:`current_style`, exports and bookmarks go on naming the
+          style asked for.
+        * **A** ``set_style(diff=True)`` **that fails** leaves the old basemap
+          on the map, and native layers and controls are added to it at once.
+          ``kept`` is that basemap's URL, and it is the style in force again:
+          for :meth:`current_style`, exports, bookmarks, a later switch
+          between light and dark and a rebuilt map.
+        * **A style that hangs** may still arrive: ``kept`` is ``None`` and
+          the style asked for stays the one in force, with or without
+          ``diff``. A ``set_style(diff=True)`` that fails for good after
+          that is reported once more, with ``kept``.
+
+        The input holds the last report only. The server takes a report over
+        when the app next calls :meth:`current_style`, :meth:`set_style`,
+        :meth:`set_dark_mode` or an export, or saves a bookmark, so a handler
+        like the one below should call :meth:`current_style` for every
+        report. Without one, a second failure can replace the report of a
+        failed diff before the server has read it.
+
+        Typical use::
 
             @reactive.effect
             @reactive.event(input[widget.style_error_input_id])
             async def _fallback():
-                failed = input[widget.style_error_input_id]()["style"]
-                # Not if the app moved on, or the fallback failed too (offline).
-                if failed == widget.current_style(session) and failed != CARTO_POSITRON:
+                report = input[widget.style_error_input_id]()
+                failed = report["style"]
+                current = widget.current_style(session)   # for every report
+                # Not after a failed diff (the old basemap is still there),
+                # not if the app moved on, and not if the fallback failed too
+                # (offline).
+                if report.get("kept") is None and failed == current and failed != CARTO_POSITRON:
                     await widget.set_style(session, CARTO_POSITRON)
         """
         return f"{self._bare_id}_style_error"
@@ -989,10 +1013,11 @@ class MapWidget:
             if not chosen or chosen == self._session_value(session, f"_{key}_choice", default):
                 continue
             self._remember(session, f"_{key}_choice", chosen)
+            self._styles_sent(session, chosen)
             await session.send_custom_message("deck_set_style", {
                 "id": self.id, "style": chosen, "diff": False, "forDark": key == "dark",
             })
-        self._sync_dark_mode(session)
+        self._sync_browser(session)
         self._record_dark_mode(session, bool(self._session_value(session, "_dark", False)))
         # A map that follows the page takes the mode from there.
         if dark and not self.follow_dark_mode:
@@ -1356,7 +1381,7 @@ class MapWidget:
                 await widget.set_dark_mode(session, input.mode() == "dark")
         """
         dark = bool(dark)
-        self._sync_dark_mode(session)      # what the browser said before this call is history
+        self._sync_browser(session)        # what the browser said before this call is history
         self._record_dark_mode(session, dark)
         await session.send_custom_message("deck_set_dark_mode", {
             "id": self.id,
@@ -1396,6 +1421,61 @@ class MapWidget:
             return
         self._remember(session, "_dark_report", report)
         self._record_dark_mode(session, bool(report.get("dark")))
+
+    def _sync_style_error(self, session: Session | None) -> None:
+        """Take over a ``set_style(diff=True)`` the browser could not apply.
+
+        The old basemap is still on the map then, and the report names it
+        (``kept``): it is the style in force again, also for the mode it was
+        chosen for. Each report counts once, so it does not undo a later
+        request. A failed full load leaves no basemap and changes nothing.
+        """
+        inputs = getattr(session, "input", None)
+        if inputs is None:
+            return
+        try:
+            with reactive.isolate():
+                value = inputs[self.style_error_input_id]
+                report = value() if value.is_set() else None
+        except (TypeError, KeyError, AttributeError):   # a stand-in session
+            return
+        if not isinstance(report, dict) or report is self._session_value(session, "_style_report", None):
+            return
+        self._remember(session, "_style_report", report)
+        failed, kept = report.get("style"), report.get("kept")
+        # Only back to a basemap this session was sent: exports and bookmarks
+        # carry the style on to other readers.
+        if not (isinstance(failed, str) and isinstance(kept, str) and kept in self._styles_sent(session)):
+            return
+        # The report names the mode the style was chosen for; the session may
+        # be in the other one by now, with the same URL chosen there.
+        for_dark = bool(report.get("dark")) and bool(self.dark_style)
+        choice = "_dark_choice" if for_dark else "_light_choice"
+        if self._session_value(session, choice, None) == failed:
+            self._remember(session, choice, kept)
+        in_dark = bool(self._session_value(session, "_dark", False)) and bool(self.dark_style)
+        try:
+            if in_dark == for_dark and self._session_styles.get(session) == failed:
+                self._session_styles[session] = kept
+        except TypeError:
+            pass
+
+    def _styles_sent(self, session: Session, style: Any = None) -> set:
+        """The URLs of the basemaps *session* may show; *style* is added to them."""
+        # Not under this method's name: for a session that cannot be weakly
+        # referenced, _remember() sets an attribute of the widget.
+        sent = list(self._session_value(session, "_sent_styles", ()))
+        if isinstance(style, str):
+            # The last few will do: a failed diff goes back to a recent one.
+            sent = [s for s in sent if s != style][-31:] + [style]
+            self._remember(session, "_sent_styles", sent)
+        # A basemap given as a dict has no name a report could go back to.
+        return {s for s in (self.style, self.dark_style, *sent) if isinstance(s, str)}
+
+    def _sync_browser(self, session: Session | None) -> None:
+        """What the browser did by itself since the server last looked."""
+        self._sync_style_error(session)
+        self._sync_dark_mode(session)
 
     async def set_cooperative_gestures(
         self,
@@ -1584,9 +1664,9 @@ class MapWidget:
         A style that cannot be loaded is reported through
         :attr:`style_error_input_id`. Native layers and controls sent after
         it wait until another style loads; with ``diff=True`` the old basemap
-        stays and they are added to that.
+        stays, they are added to that, and it is the style in force again.
         """
-        self._sync_dark_mode(session)
+        self._sync_browser(session)        # a failure reported before this call is history
         try:
             self._session_styles[session] = style
         except TypeError:
@@ -1598,6 +1678,7 @@ class MapWidget:
         dark = bool(self._session_value(session, "_dark", False))
         self._remember(session, "_dark_choice" if dark and self.dark_style else "_light_choice",
                        style)
+        self._styles_sent(session, style)
         await session.send_custom_message("deck_set_style", {
             "id": self.id,
             "style": style,
@@ -1609,10 +1690,13 @@ class MapWidget:
 
         Falls back to the style the widget was constructed with when the
         session has not changed it (or when no session is given). Follows
-        the switches between light and dark that the browser makes.
+        the switches between light and dark that the browser makes. After a
+        failed ``set_style(diff=True)`` it is the old style again, which is
+        still on the map; after a failed full load it stays the style asked
+        for (see :attr:`style_error_input_id`).
         """
         if session is not None:
-            self._sync_dark_mode(session)
+            self._sync_browser(session)
             try:
                 return self._session_styles.get(session, self.style)
             except TypeError:
@@ -3102,7 +3186,7 @@ class MapWidget:
 
         layers_json, effects_json = _embed(layers), _embed(effects or [])
         widgets_json, views_json = _embed(widgets or None), _embed(views or None)
-        self._sync_dark_mode(session)
+        self._sync_browser(session)
         dark_json = _embed(bool(self._session_value(session, "_dark", False)))
         light_style_json = _embed(self._session_value(session, "_light_choice", self.style))
         dark_style_json = _embed(self._session_value(session, "_dark_choice", self.dark_style)

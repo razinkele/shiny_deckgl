@@ -1011,17 +1011,50 @@
     map._deckStyleQueue.push(fn);
   }
 
+  // The mode a style is for: the one set_style() or the theme switch named,
+  // else the one the map is in.
+  function styleIsForDark(instance, change) {
+    if (change && change.choice) return change.choice === 'darkStyle';
+    return !!(instance.dark && instance.darkStyle);
+  }
+
   // Tell the app, once per basemap, that it could not be loaded. Calls that
   // wait for a style stay queued and run on the next one that loads.
-  function reportStyleError(instance, mapId, message) {
-    if (instance._styleErrorReported) return;
-    instance._styleErrorReported = true;
+  // Once more for a diff that hung and then fails for good: only then is it
+  // known that the old basemap stays.
+  function reportStyleError(instance, mapId, message, kept, forDark, hangs) {
+    // A basemap given as a dict stays too, without a URL to report.
+    var again = instance._styleErrorReported === 'hangs' && !hangs && !!kept;
+    kept = typeof kept === 'string' ? kept : null;
+    if (instance._styleErrorReported && !again) return false;
+    instance._styleErrorReported = hangs ? 'hangs' : true;
     var style = typeof instance.currentStyle === 'string' ? instance.currentStyle : null;
     console.warn('[shiny_deckgl] Basemap of map "' + mapId + '" failed to load: ' + message);
     Shiny.setInputValue(mapId + '_style_error', {
       // No query strings, of relative URLs either: they may hold an access key.
-      style: style, message: String(message).replace(/([^\s?]*[\/.][^\s?]*)\?\S*/g, '$1')
+      style: style, message: String(message).replace(/([^\s?]*[\/.][^\s?]*)\?\S*/g, '$1'),
+      // The basemap a diff that failed left on the map, if it has a URL.
+      kept: kept,
+      // The mode the style was for: the server keeps a choice for each.
+      dark: forDark === undefined ? styleIsForDark(instance) : !!forDark
     }, { priority: 'event' });
+    return true;
+  }
+
+  // The basemap that is on the map. A diff still on its way is not there yet.
+  function noteShownStyle(instance, map) {
+    if (!instance || instance.map !== map) return;
+    var change = instance._styleChange;
+    if (change && change.diff && !change.arrived) return;
+    instance.shownStyle = instance.currentStyle;
+  }
+
+  // After a diff that failed, the old basemap is the one in force again: a
+  // theme switch or a rebuilt map must not bring the failed one back.
+  function keepShownStyle(instance, change) {
+    var shown = instance.shownStyle;
+    if (instance.currentStyle === change.style) instance.currentStyle = shown;
+    if (change.choice && instance[change.choice] === change.style) instance[change.choice] = shown;
   }
 
   // MapLibre fires 'error' for tiles, sprites and glyphs too. A failed basemap
@@ -1038,8 +1071,15 @@
     var failed = ofCurrentStyle ? (!map.style._loaded || !!change.validating)
       : (!e.style && !!change.diff && !change.arrived && isStyleRequestError(e.error, instance.currentStyle));
     if (!failed) return;
+    change.failed = true;
+    // Only a diff leaves a basemap on the map, unless MapLibre gave the diff
+    // up and loaded the style whole.
+    var kept = change.diff && styleIsLoaded(map) ? instance.shownStyle : null;
     settleStyleChange(instance);
-    reportStyleError(instance, mapId, (e.error && e.error.message) || 'Unknown error');
+    var told = reportStyleError(instance, mapId, (e.error && e.error.message) || 'Unknown error', kept,
+                                styleIsForDark(instance, change));
+    // Only together with the report: the server goes back by what it says.
+    if (told && kept) keepShownStyle(instance, change);
   }
 
   function isStyleRequestError(error, style) {
@@ -1181,11 +1221,12 @@
     // Every style (initial and set_style) must leave a projection deck 9.4 accepts.
     map.on('style.load', function () { normaliseProjection(map); });
     map.on('error', function (e) { onMapError(mapId, map, e); });
+    map.on('style.load', function () { noteShownStyle(mapInstances[mapId], map); });
     // The first basemap: applyStyle() has its own timer for later ones.
     setTimeout(function () {
       var inst = mapInstances[mapId];
       if (inst && inst.map === map && !map._deckStyleChanging && !isStyleReady(map)) {
-        reportStyleError(inst, mapId, 'Not loaded within 30 seconds');
+        reportStyleError(inst, mapId, 'Not loaded within 30 seconds', null, undefined, true);
       }
     }, 30000);
     map.on('projectiontransition', function () { syncOwnView(mapInstances[mapId], mapId); });
@@ -1485,7 +1526,9 @@
     // The styles set_style() chose for each mode, before anything applies one.
     fresh.lightStyle = instance.lightStyle;
     fresh.darkStyle = instance.darkStyle;
-    if (state.style && state.style !== fresh.currentStyle) applyStyle(fresh, state.style, false);
+    if (state.style && state.style !== fresh.currentStyle) {
+      applyStyle(fresh, state.style, false, state.dark && fresh.darkStyle ? 'darkStyle' : 'lightStyle');
+    }
     if (state.dark || fresh.dark) applyDarkMode(fresh, mapId, state.dark);
     // Controls at once, as at start-up: the widgets replayed below decide
     // about the default navigation control, so it has to be there again.
@@ -3564,13 +3607,15 @@
   // Swap the basemap style. Shared by deck_set_style and the dark-mode
   // switch, so both get the native-layer warning, the style-change guard
   // and the tracker reset.
-  function applyStyle(instance, style, diff) {
+  // choice: 'lightStyle' or 'darkStyle', the mode this style is for.
+  function applyStyle(instance, style, diff, choice) {
     if (!instance || !style) return;
     instance.currentStyle = style;
     instance._styleErrorReported = false;
     // Without a loaded style there is nothing to compare the new one with.
     diff = !!diff && !!instance.map.style && !!instance.map.style._loaded;
-    var change = instance._styleChange = { diff: diff, arrived: false, validating: false };
+    var change = instance._styleChange = { diff: diff, arrived: false, validating: false,
+                                           style: style, choice: choice };
     if (instance.nativeLayers && Object.keys(instance.nativeLayers).length > 0) {
       console.warn('[shiny_deckgl] set_style will remove all native sources/layers. '
         + 'Re-add them after the style loads.');
@@ -3593,7 +3638,10 @@
     instance._styleChangeTimeout = setTimeout(function () {
       var hangs = diff ? !change.arrived : !styleIsLoaded(instance.map);
       settleStyleChange(instance);
-      if (hangs) reportStyleError(instance, instance.map.getContainer().id, 'Not loaded within 30 seconds');
+      if (hangs) {
+        reportStyleError(instance, instance.map.getContainer().id, 'Not loaded within 30 seconds', null,
+                         styleIsForDark(instance, change), true);
+      }
     }, 30000);
 
     instance._styleLoadHandler = function () {
@@ -3626,7 +3674,10 @@
           change.arrived = change.validating = true;
           queueMicrotask(function () {
             change.validating = false;
-            if (instance._styleChange === change) settleStyleChange(instance);
+            if (instance._styleChange !== change) return;
+            // A diff that changed nothing fires no 'style.load', and is on the map all the same.
+            if (!change.failed && styleIsLoaded(instance.map)) instance.shownStyle = style;
+            settleStyleChange(instance);
           });
         }
         return next;
@@ -3655,7 +3706,7 @@
     if (forDark) instance.darkStyle = payload.style;
     else instance.lightStyle = payload.style;
     if (forDark !== inDark) return;
-    applyStyle(instance, payload.style, !!payload.diff);
+    applyStyle(instance, payload.style, !!payload.diff, forDark ? 'darkStyle' : 'lightStyle');
   });
 
   // -----------------------------------------------------------------------
@@ -3670,7 +3721,9 @@
     if (!instance) return;
     dark = !!dark;
     var target = dark ? instance.darkStyle : instance.lightStyle;
-    if (target && target !== instance.currentStyle) applyStyle(instance, target, false);
+    if (target && target !== instance.currentStyle) {
+      applyStyle(instance, target, false, dark ? 'darkStyle' : 'lightStyle');
+    }
     if (instance.el && instance.el.classList) instance.el.classList.toggle('deckgl-dark', dark);
     instance.dark = dark;
     syncThemeButtons(instance);

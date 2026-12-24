@@ -12,6 +12,8 @@ def style(name):
 
 
 LIGHT, DARK, CHOSEN = style("light"), style("dark"), style("chosen")
+MISSING = "https://basemap.test/missing.json"       # the tests answer it with a 404
+FLAKY = "https://basemap.test/flaky.json"           # and this one first with a style, then with a 404
 VIEW = {"longitude": 21.1, "latitude": 55.7, "zoom": 6}
 
 m = MapWidget("smap", view_state=dict(VIEW), style=LIGHT, dark_style=DARK, tooltip={"html": "old"})
@@ -41,7 +43,8 @@ def app_ui(request):
         head_includes(),
         # ?theme=dark: a page that is dark before the maps start.
         ui.input_dark_mode(id="mode", mode=request.query_params.get("theme", "light")),
-        *[ui.input_action_button(b, b) for b in ("setup", "choose", "drop", "ease", "cluster", "ask", "save")],
+        *[ui.input_action_button(b, b) for b in ("setup", "choose", "drop", "ease", "cluster", "ask", "save",
+                                                       "diffbad", "fullbad", "flaky", "flakydiff")],
         ui.output_text("answer"),
         ui.output_text("url"),
         m.ui(height="250px"),
@@ -74,6 +77,36 @@ def server(input, output, session):
     @reactive.event(input.choose)
     async def _choose():
         await m.set_style(session, CHOSEN)
+
+    @reactive.effect
+    @reactive.event(input.diffbad)
+    async def _diffbad():
+        await m.set_style(session, MISSING, diff=True)
+
+    @reactive.effect
+    @reactive.event(input.fullbad)
+    async def _fullbad():
+        await m.set_style(session, MISSING)
+
+    @reactive.effect
+    @reactive.event(input.flaky)
+    async def _flaky():
+        await m.set_style(session, FLAKY)
+
+    @reactive.effect
+    @reactive.event(input.flakydiff)
+    async def _flakydiff():
+        await m.set_style(session, FLAKY, diff=True)
+
+    # The handler of the style_error_input_id docstring, with another fallback.
+    @reactive.effect
+    @reactive.event(input[m.style_error_input_id])
+    async def _fallback():
+        report = input[m.style_error_input_id]()
+        failed = report["style"]
+        current = m.current_style(session)
+        if report.get("kept") is None and failed == current and failed != CHOSEN:
+            await m.set_style(session, CHOSEN)
 
     @reactive.effect
     @reactive.event(input.drop)

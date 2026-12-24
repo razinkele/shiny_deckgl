@@ -7,6 +7,20 @@ and version numbers use [Semantic Versioning](https://semver.org/).
 ---
 ## [Unreleased]
 
+### Added
+
+- `style_error_input_id` reports `kept`: the URL of the basemap a failed `set_style(diff=True)` left
+  on the map, `None` after a failed full load or a style that hangs.
+
+### Fixed
+
+- **After a failed `set_style(diff=True)` the old basemap is the one in force again.** It was still
+  on the map, but the failed style came back with the next switch between light and dark and with a
+  map rebuilt after a lost WebGL context, each time blanking the map, and `current_style()`, exports
+  and bookmarks named it. The fallback shown for `style_error_input_id` therefore replaced a basemap
+  that was fine; it now leaves it alone. After a failed full load nothing changes: the map shows no
+  basemap, and the style asked for stays the one in force.
+
 ### Documentation
 
 - `reconnected_input_id`: the docstring covers the rebuild after a lost WebGL context, its `reason`,

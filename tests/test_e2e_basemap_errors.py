@@ -238,3 +238,87 @@ def test_a_diff_that_hangs_is_reported_and_keeps_the_old_basemap(page):
     page.wait_for_function("() => window.reports.length === 1", timeout=5000)
     page.wait_for_selector("#dmap .maplibregl-ctrl-scale", state="attached", timeout=5000)
     assert page.evaluate(_NAME) == before
+
+
+# After a failed diff the old basemap is still on the map: it stays the one in force.
+
+_LOSE = """(id) => { const c = document.querySelector('#' + id + ' canvas.maplibregl-canvas');
+  (c.getContext('webgl2') || c.getContext('webgl')).getExtension('WEBGL_lose_context').loseContext(); }"""
+_NAME_OF = "(id) => { const m = window.__deckgl_instances[id].map; return m.style && m.style._loaded ? m.getStyle().name : null; }"
+_STYLES = "(id) => { const i = window.__deckgl_instances[id]; return [i.currentStyle, i.lightStyle]; }"
+
+
+def _server_style(page):
+    """What the server exports for smap, as the state tests ask for it."""
+    n = page.evaluate("() => window.__asked = (window.__asked || 0) + 1")
+    page.wait_for_timeout(300)
+    page.click("#ask")
+    page.wait_for_function("(n) => document.getElementById('answer').innerText.startsWith(n + ':')", arg=n, timeout=10000)
+    text = page.inner_text("#answer")
+    return next((s for s in ("light", "dark", "chosen", "missing") if s in text), text)
+
+
+def test_the_report_names_the_basemap_that_stays(page):
+    light = page.evaluate("() => window.__deckgl_instances.dmap.currentStyle")
+    page.evaluate(_SEND, [_style("missing.json", diff=True)])
+    page.wait_for_function("() => window.reports.length === 1", timeout=5000)
+    assert page.evaluate("() => window.reports[0][1].kept") == light
+    assert page.evaluate(_STYLES, "dmap") == [light, light]
+    page.evaluate(_SEND, [_style("missing.json")])                  # a full load leaves no basemap
+    page.wait_for_function("() => window.reports.length === 2", timeout=5000)
+    assert page.evaluate("() => window.reports[1][1].kept") is None
+    assert page.evaluate(_STYLES, "dmap") == [HOST + "missing.json"] * 2
+
+
+def test_an_invalid_diff_also_leaves_the_old_basemap_in_force(page):
+    light = page.evaluate("() => window.__deckgl_instances.dmap.currentStyle")
+    page.evaluate(_SEND, [_style("invalid.json", diff=True)])
+    page.wait_for_function("() => window.reports.length === 1", timeout=5000)
+    assert page.evaluate("() => window.reports[0][1].kept") == light
+    assert page.evaluate(_STYLES, "dmap") == [light, light]
+
+
+def test_a_diff_that_loads_becomes_the_basemap_that_stays(page):
+    page.evaluate(_SEND, [_style("good.json", diff=True)])
+    page.wait_for_function(f"() => ({_NAME})() === 'good'", timeout=5000)
+    page.evaluate(_SEND, [_style("missing.json", diff=True)])
+    page.wait_for_function("() => window.reports.length === 1", timeout=5000)
+    assert page.evaluate("() => window.reports[0][1].kept") == HOST + "good.json"
+    assert page.evaluate(_STYLES, "dmap") == [HOST + "good.json"] * 2
+
+
+def test_a_failed_diff_does_not_come_back_with_the_theme(page):
+    """The module's map has a dark style, and no handler that would replace the basemap."""
+    page.wait_for_function("(id) => window.__deckgl_instances[id]?.map.isStyleLoaded()", arg="mod-m", timeout=30000)
+    page.evaluate(_SEND, [["deck_set_style", {"id": "mod-m", "style": HOST + "missing.json", "diff": True}]])
+    page.wait_for_function("() => window.reports.length === 1", timeout=5000)
+    page.evaluate("() => document.documentElement.setAttribute('data-bs-theme', 'dark')")
+    page.wait_for_function(f"() => ({_NAME_OF})('mod-m') === 'dark'", timeout=10000)
+    page.evaluate("() => document.documentElement.setAttribute('data-bs-theme', 'light')")
+    page.wait_for_function(f"() => ({_NAME_OF})('mod-m') === 'light'", timeout=10000)
+    assert len(page.evaluate("() => window.reports")) == 1
+
+
+def test_a_rebuilt_map_keeps_the_basemap_a_failed_diff_left(page):
+    page.evaluate(_SEND, [_style("missing.json", diff=True)])
+    page.wait_for_function("() => window.reports.length === 1", timeout=5000)
+    page.evaluate(_LOSE, "dmap")
+    page.wait_for_function("() => window.__deckgl_instances.dmap._rebuilds === 1", timeout=20000)
+    page.wait_for_function(f"() => ({_NAME})() === 'light'", timeout=10000)
+    page.wait_for_timeout(500)
+    assert len(page.evaluate("() => window.reports")) == 1
+
+
+def test_after_a_failed_diff_the_server_names_the_basemap_that_stays(page):
+    page.click("#diffbad")
+    page.wait_for_function("() => window.reports.length === 1", timeout=5000)
+    page.wait_for_timeout(1000)                     # the app's fallback has had its chance
+    assert page.evaluate(_NAME_OF, "smap") == "light"      # and rightly left the old basemap alone
+    assert _server_style(page) == "light"
+
+
+def test_after_a_failed_full_load_the_fallback_of_the_docs_takes_over(page):
+    page.click("#fullbad")
+    page.wait_for_function(f"() => ({_NAME_OF})('smap') === 'chosen'", timeout=10000)
+    assert _server_style(page) == "chosen"
+    assert len(page.evaluate("() => window.reports")) == 1

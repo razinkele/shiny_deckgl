@@ -8,6 +8,7 @@ import html as _html_mod
 import copy
 import json
 import pathlib
+import re
 import warnings
 from functools import lru_cache
 from importlib import resources as impresources
@@ -104,7 +105,13 @@ def _validate_choice(value: str, valid_values: set[str], name: str, sorted_value
 # It used to come from the private shiny._namespaces with a silent fallback
 # to the bare ID, so a moved private module would have quietly broken every
 # map inside a Shiny module; a missing public name now fails at import.
+from shiny.module import ResolvedId as _ResolvedId
 from shiny.module import resolve_id as _shiny_resolve_id
+
+# Shiny's rule for an id a module may resolve (shiny._namespaces.re_valid_id):
+# any other id (one with a hyphen, say) is refused, and a map built with it
+# keeps it unchanged as its page id.
+_BARE_ID = re.compile(r"^\.?\w+$")
 
 
 def _resolve_ns(raw_id: str) -> str:
@@ -350,6 +357,12 @@ class MapWidget:
         # @module.server — no manual module.resolve_id() needed.
         self._bare_id: str = id
         self.id: str = _resolve_ns(id)
+        # An id already resolved (module.resolve_id(), session.ns()) or one
+        # Shiny refuses as bare is the page id as given: the names of the
+        # map's inputs, handlers and routes are full names then (see _name).
+        self._full_names: bool = isinstance(id, _ResolvedId) or not (
+            isinstance(id, str) and _BARE_ID.match(id)
+        )
         self.view_state = view_state or {
             "longitude": 21.1,
             "latitude": 55.7,
@@ -398,30 +411,46 @@ class MapWidget:
 
     # -- Shiny input property helpers -----------------------------------------
 
+    def _name(self, suffix: str) -> str:
+        """``<id>_<suffix>``: the name of an input, handler or route of this map.
+
+        Built with a bare id, the bare name: a module's session puts its
+        prefix in front, as for any id. Built with an id already resolved
+        (``module.resolve_id("map")``, ``session.ns("map")``) or one Shiny
+        refuses as bare, the full name, as a :class:`shiny.module.ResolvedId`:
+        every session takes that as it is. As a plain string a module's session
+        would put its prefix in front a second time, and Shiny refuses such a
+        name with a ``ValueError`` that ends the session.
+        """
+        name = f"{self._bare_id}_{suffix}"
+        return _ResolvedId(name) if self._full_names else name
+
     @property
     def click_input_id(self) -> str:
         """The Shiny input name for click events on this map.
 
         Returns the *bare* (un-namespaced) name so it can be used
         directly with the module ``input`` object, which auto-prepends
-        the namespace.
+        the namespace. A map built with an id already resolved
+        (``module.resolve_id()``, ``session.ns()``) gives the full name,
+        marked resolved, which ``input`` takes as it is (see :meth:`_name`).
         """
-        return f"{self._bare_id}_click"
+        return self._name("click")
 
     @property
     def hover_input_id(self) -> str:
         """The Shiny input name for hover events on this map."""
-        return f"{self._bare_id}_hover"
+        return self._name("hover")
 
     @property
     def view_state_input_id(self) -> str:
         """The Shiny input name for the current viewport state."""
-        return f"{self._bare_id}_view_state"
+        return self._name("view_state")
 
     @property
     def drag_input_id(self) -> str:
         """The Shiny input name for drag-marker events on this map."""
-        return f"{self._bare_id}_drag"
+        return self._name("drag")
 
     @property
     def map_click_input_id(self) -> str:
@@ -429,12 +458,12 @@ class MapWidget:
 
         Returns ``{longitude, latitude, point: {x, y}}``.
         """
-        return f"{self._bare_id}_map_click"
+        return self._name("map_click")
 
     @property
     def map_contextmenu_input_id(self) -> str:
         """Shiny input for right-click / context-menu events on the map."""
-        return f"{self._bare_id}_map_contextmenu"
+        return self._name("map_contextmenu")
 
     @property
     def legend_visibility_input_id(self) -> str:
@@ -443,7 +472,7 @@ class MapWidget:
         Returns ``{layer_id, visible}`` each time the user ticks or unticks
         a legend checkbox.
         """
-        return f"{self._bare_id}_legend_visibility"
+        return self._name("legend_visibility")
 
     @property
     def widget_event_input_id(self) -> str:
@@ -461,7 +490,7 @@ class MapWidget:
         and the callback's argument: a value, an object for ``geocode``,
         ``zoom`` and ``reset``, or ``None`` for ``click``.
         """
-        return f"{self._bare_id}_widget_event"
+        return self._name("widget_event")
 
     @property
     def dark_mode_input_id(self) -> str:
@@ -474,7 +503,7 @@ class MapWidget:
         force, so an app that added native layers can re-add them (a style
         swap removes them, as with :meth:`set_style`).
         """
-        return f"{self._bare_id}_dark_mode"
+        return self._name("dark_mode")
 
     @property
     def style_error_input_id(self) -> str:
@@ -521,7 +550,7 @@ class MapWidget:
                 if report.get("kept") is None and failed == current and failed != CARTO_POSITRON:
                     await widget.set_style(session, CARTO_POSITRON)
         """
-        return f"{self._bare_id}_style_error"
+        return self._name("style_error")
 
     @property
     def reconnected_input_id(self) -> str:
@@ -550,7 +579,7 @@ class MapWidget:
                 await widget.add_source(session, "zones", zones)
                 await widget.add_maplibre_layer(session, zones_layer)
         """
-        return f"{self._bare_id}_reconnected"
+        return self._name("reconnected")
 
     # -- UI -------------------------------------------------------------------
 
@@ -760,8 +789,8 @@ class MapWidget:
             ]
 
         _export_test_values(**{
-            f"{self._bare_id}_layers": _layers,
-            f"{self._bare_id}_style": lambda: self.current_style(session),
+            self._name("layers"): _layers,
+            self._name("style"): lambda: self.current_style(session),
         })
 
     # -- Transport (v1.13.0) -----------------------------------------------------
@@ -791,7 +820,7 @@ class MapWidget:
 
                 return Response(content=state["data"], media_type="application/json")
 
-            state["route"] = session.dynamic_route(f"{self._bare_id}_payload", _serve)
+            state["route"] = session.dynamic_route(self._name("payload"), _serve)
         await session.send_custom_message("deck_update", {
             "id": self.id,
             "url": f"{state['route']}&v={state['seq']}",
@@ -908,7 +937,7 @@ class MapWidget:
                 "App(bookmark_store='url') (or 'server') for bookmarks to work.",
                 UserWarning, stacklevel=2,
             )
-        exclude = [self._bare_id + suffix for suffix in _BOOKMARK_TRANSIENT_INPUTS]
+        exclude = [self._name(suffix[1:]) for suffix in _BOOKMARK_TRANSIENT_INPUTS]
         if not view:
             exclude.append(self.view_state_input_id)
         bookmark.exclude.extend(x for x in exclude if x not in bookmark.exclude)
@@ -995,10 +1024,12 @@ class MapWidget:
     def rpc_reply_handler_name(self) -> str:
         """Name of the client message handler that receives RPC replies.
 
-        The bare id: inside a Shiny module ``session.set_message_handler``
-        adds the namespace itself, and rejects a name that already has it.
+        Built with a bare id, the bare name: inside a Shiny module
+        ``session.set_message_handler`` adds the namespace itself, and
+        rejects a plain string that already has it. Built with an id already
+        resolved, the full name, marked resolved (see :meth:`_name`).
         """
-        return f"{self._bare_id}_rpc_reply"
+        return self._name("rpc_reply")
 
     def _rpc_state(self, session: "Session") -> dict:
         st = self._recall(session, "rpc_state")
@@ -2493,7 +2524,7 @@ class MapWidget:
 
         Returns ``{layerId, properties, longitude, latitude}``.
         """
-        return f"{self._bare_id}_feature_click"
+        return self._name("feature_click")
 
     # -- Spatial Queries (v0.4.0) ---------------------------------------------
 
@@ -2579,7 +2610,7 @@ class MapWidget:
 
         Returns ``{requestId: str, features: [GeoJSON features]}``.
         """
-        return f"{self._bare_id}_query_result"
+        return self._name("query_result")
 
     # -- Multiple Markers (v0.4.0) --------------------------------------------
 
@@ -2658,7 +2689,7 @@ class MapWidget:
 
         Returns ``{markerId, longitude, latitude}``.
         """
-        return f"{self._bare_id}_marker_click"
+        return self._name("marker_click")
 
     @property
     def marker_drag_input_id(self) -> str:
@@ -2666,7 +2697,7 @@ class MapWidget:
 
         Returns ``{markerId, longitude, latitude}``.
         """
-        return f"{self._bare_id}_marker_drag"
+        return self._name("marker_drag")
 
     # -- Drawing Tools (v0.5.0) -----------------------------------------------
 
@@ -2755,12 +2786,12 @@ class MapWidget:
     @property
     def drawn_features_input_id(self) -> str:
         """Shiny input for drawn GeoJSON features."""
-        return f"{self._bare_id}_drawn_features"
+        return self._name("drawn_features")
 
     @property
     def draw_mode_input_id(self) -> str:
         """Shiny input for the current drawing mode."""
-        return f"{self._bare_id}_draw_mode"
+        return self._name("draw_mode")
 
     # -- GeoPandas Integration (v0.5.0) ---------------------------------------
 
@@ -2960,7 +2991,7 @@ class MapWidget:
 
         Returns ``{requestId: str, dataUrl: str, width: int, height: int}``.
         """
-        return f"{self._bare_id}_export_result"
+        return self._name("export_result")
 
     @property
     def has_image_input_id(self) -> str:
@@ -2968,7 +2999,7 @@ class MapWidget:
 
         Returns ``{imageId: str, exists: bool}``.
         """
-        return f"{self._bare_id}_has_image"
+        return self._name("has_image")
 
     # -- Serialisation --------------------------------------------------------
 

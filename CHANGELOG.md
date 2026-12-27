@@ -5,6 +5,27 @@ The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and version numbers use [Semantic Versioning](https://semver.org/).
 
 ---
+## [Unreleased]
+
+### Fixed
+
+- **A map built with an id already resolved ended its session.** Built in a module
+  server with `MapWidget(module.resolve_id("map"))` or `MapWidget(session.ns("map"))`,
+  the map read its browser's dark-mode and style-error reports (new in 1.21.0) under
+  a plain-string name, `<module>-map_style_error`. The module's `input` put the module
+  prefix in front of it a second time, and Shiny refused the name with a `ValueError`
+  ("... is not a valid id") that ended the session at the first `set_dark_mode()`,
+  `set_style()`, `current_style(session)` or `to_html(session=...)`. The same name
+  broke, since earlier releases, an `update()` sent by HTTP (above
+  `http_transport_threshold`), the bookmark excludes of `enable_bookmarking()` and the
+  reply handler of `rpc()`, and an app could not use `input[widget.click_input_id]`
+  for such a map. The input-id properties (`click_input_id`, `style_error_input_id`
+  and the others), `rpc_reply_handler_name`, the HTTP route and the bookmark excludes
+  now give such a map its full names as a `shiny.module.ResolvedId`, which every
+  session takes as it is. A map built with a bare id keeps its bare names. An id
+  Shiny refuses as bare (one with a hyphen) is the page id unchanged, so it gets full
+  names too.
+
 ## [1.21.0] — 2026-12-24
 
 ### Added

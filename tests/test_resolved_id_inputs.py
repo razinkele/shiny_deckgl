@@ -221,6 +221,8 @@ def test_a_bookmark_saves_and_restores_through_a_module(build, ns, page_id):
     for fn in two.restored:
         asyncio.run(fn(restore))
     assert w.current_style(two) == B
-    sent = [payload for _, payload in two.messages]
-    assert any(p.get("style") == B for p in sent), sent
-    assert any((p.get("viewState") or {}).get("longitude") == 21.0 for p in sent), sent
+    sent = two.messages
+    assert any(h == "deck_set_style" and p["id"] == page_id and p.get("style") == B
+               for h, p in sent), sent
+    assert any(h == "deck_fly_to" and p["id"] == page_id
+               and (p.get("viewState") or {}).get("longitude") == 21.0 for h, p in sent), sent

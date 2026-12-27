@@ -170,3 +170,57 @@ def test_rpc_handler_is_a_full_name():
     with namespace_context("mod"):
         bare = MapWidget("x")
     assert bare.rpc_reply_handler_name == "x_rpc_reply"
+
+
+def _bookmark_session(ns: str):
+    import types
+
+    s = _RoutingSession(ns)
+    s.ns = ResolvedId(ns)
+    s.saved, s.restored = [], []
+    s.bookmark = types.SimpleNamespace(
+        exclude=[], store="url", on_bookmark=s.saved.append, on_restored=s.restored.append
+    )
+    return s
+
+
+@pytest.mark.parametrize(
+    "build, ns, page_id",
+    [
+        (lambda: _module_map(style=A), "outer-inner", "outer-inner-map"),
+        (lambda: MapWidget("mod-map", style=A), "mod", "mod-map"),
+        (lambda: MapWidget("map", style=A), "", "map"),
+    ],
+)
+def test_a_bookmark_saves_and_restores_through_a_module(build, ns, page_id):
+    """Save and restore scoped the way Shiny scopes a module's bookmark:
+    BookmarkProxy puts the module's prefix in front of each value key (it
+    refused the plain "mod-map"), and RestoreState._state_within_namespace keeps
+    the module's own names without the prefix (the full name was not found)."""
+    import types
+
+    from shiny.bookmark import RestoreState
+
+    w = build()
+    assert w.id == page_id
+    one = _bookmark_session(ns)
+    w.enable_bookmarking(one)
+    asyncio.run(w.set_style(one, B))
+    scoped = types.SimpleNamespace(values={}, input={})
+    for fn in one.saved:
+        fn(scoped)
+    root_values = {str(ResolvedId(ns)(k)): v for k, v in scoped.values.items()}
+    assert list(root_values) == [page_id]
+    root_input = {f"{page_id}_view_state": {"longitude": 21.0, "latitude": 55.5, "zoom": 9}}
+    restore = RestoreState(input=root_input, values=root_values, dir=None)
+    if ns:
+        restore = restore._state_within_namespace(ResolvedId(ns))
+
+    two = _bookmark_session(ns)
+    w.enable_bookmarking(two)
+    for fn in two.restored:
+        asyncio.run(fn(restore))
+    assert w.current_style(two) == B
+    sent = [payload for _, payload in two.messages]
+    assert any(p.get("style") == B for p in sent), sent
+    assert any((p.get("viewState") or {}).get("longitude") == 21.0 for p in sent), sent

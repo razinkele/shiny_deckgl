@@ -25,6 +25,12 @@ and version numbers use [Semantic Versioning](https://semver.org/).
   session takes as it is. A map built with a bare id keeps its bare names. An id
   Shiny refuses as bare (one with a hyphen) is the page id unchanged, so it gets full
   names too.
+- **A bookmark of such a map is saved and found again in a module.** `enable_bookmarking()`
+  saved its values under the plain id, which a module's bookmark refuses for an id with a
+  hyphen, and looked them up on restore under the full name, while a module's restore state
+  names them without the module's prefix: the style, layers and camera of a map built with
+  `module.resolve_id()` were not restored. The key is saved as a full name now and looked up
+  as the module names it.
 
 ## [1.21.0] — 2026-12-24
 

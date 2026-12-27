@@ -425,6 +425,19 @@ class MapWidget:
         name = f"{self._bare_id}_{suffix}"
         return _ResolvedId(name) if self._full_names else name
 
+    def _scoped(self, name: str, session: Any) -> str:
+        """*name* as the restore state of *session* names it.
+
+        A module's restore state keeps only the names of its own scope, without
+        the module's prefix (``RestoreState._state_within_namespace``). A bare
+        name is that already; a full name loses the prefix of *session*.
+        """
+        if not self._full_names:
+            return name
+        ns = str(getattr(session, "ns", "") or "")
+        prefix = f"{ns}-" if ns else ""
+        return name[len(prefix):] if prefix and name.startswith(prefix) else name
+
     @property
     def click_input_id(self) -> str:
         """The Shiny input name for click events on this map.
@@ -956,11 +969,17 @@ class MapWidget:
                     "dark": self._session_value(session, "_dark_choice", self.dark_style),
                 }
                 values["dark"] = bool(self._session_value(session, "_dark", False))
-            state.values[self._bare_id] = values
+            # A module's bookmark puts its prefix in front of each key; a full
+            # name must stay as it is (see _name).
+            key = _ResolvedId(self._bare_id) if self._full_names else self._bare_id
+            state.values[key] = values
 
         async def _on_restored(state: Any) -> None:
-            vals = (state.values or {}).get(self._bare_id) or {}
-            vs = (state.input or {}).get(self.view_state_input_id) if view else None
+            vals = (state.values or {}).get(self._scoped(self._bare_id, session)) or {}
+            vs = (
+                (state.input or {}).get(self._scoped(self.view_state_input_id, session))
+                if view else None
+            )
             saved_style = vals.get("style") if style else None
             if saved_style and self.dark_style and "styles" in vals:
                 await self._restore_styles(session, vals["styles"], bool(vals.get("dark")))
